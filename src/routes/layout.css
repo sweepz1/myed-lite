@@ -6,10 +6,10 @@
 	--font-mono: 'JetBrains Mono', monospace;
 	--font-brand: 'Geist Mono', monospace;
 
-	--color-stone-950: #0a0908;
-	--color-stone-900: #121110;
-	--color-stone-850: #1a1816;
-	--color-stone-800: #23201d;
+	--color-stone-950: #0e0f10;
+	--color-stone-900: #141617;
+	--color-stone-850: #191c1e;
+	--color-stone-800: #202426;
 	--color-stone-750: #2c2924;
 	--color-stone-700: #36322c;
 	--color-stone-600: #4d4840;
@@ -20,18 +20,18 @@
 	--color-stone-100: #e8e4dc;
 	--color-stone-50: #f5f2ec;
 
-	--color-amber-accent: #c8a455;
-	--color-amber-dim: #9e7f3a;
-	--color-amber-glow: #d4b06820;
+	--color-amber-accent: #c98a5a;
+	--color-amber-dim: #a06a42;
+	--color-amber-glow: #c98a5a24;
 
 	--color-terracotta: #b84a35;
 	--color-sage: #5d8a5d;
 	--color-ochre: #c49a3c;
 }
 
-* {
-	border-radius: 0 !important;
-}
+/* Minimalist pass: soft corners, quiet surfaces */
+button,input,select,textarea{border-radius:10px}
+section,article{border-radius:14px}
 
 ::selection {
 	background: var(--color-amber-accent);
