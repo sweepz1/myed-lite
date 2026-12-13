@@ -29,5 +29,8 @@
 		"cheerio": "^1.2.0",
 		"vaul-svelte": "^0.3.2",
 		"web-haptics": "^0.0.6"
+	},
+	"engines": {
+		"node": "24.x"
 	}
 }
