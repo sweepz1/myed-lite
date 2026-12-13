@@ -20,22 +20,22 @@
 </script>
 
 <svelte:head>
-    <title>BETTER-MYED — A Faster MyEducation BC Interface</title>
+    <title>MYED LITE — A Faster MyEducation BC Interface</title>
     <meta
         name="description"
         content="A faster, cleaner interface for MyEducation BC (MyEd). Check grades, transcript, graduation progress, assignments, attendance, and report cards — beautifully redesigned for students."
     />
-    <meta name="keywords" content="MyEducation BC, MyEd, Better MyEd, BC student portal, grades, transcript, graduation, report cards, assignments, attendance, schedule" />
-    <meta property="og:title" content="BETTER-MYED — A Faster MyEducation BC Interface" />
+    <meta name="keywords" content="MyEducation BC, MyEd, MyEd Lite, BC student portal, grades, transcript, graduation, report cards, assignments, attendance, schedule" />
+    <meta property="og:title" content="MYED LITE — A Faster MyEducation BC Interface" />
     <meta
         property="og:description"
         content="A faster, cleaner interface for MyEducation BC. Check grades, transcript, graduation progress, and report cards — beautifully redesigned."
     />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="/og.png" />
-    <meta property="og:site_name" content="BETTER-MYED" />
+    <meta property="og:site_name" content="MYED LITE" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="BETTER-MYED — A Faster MyEducation BC Interface" />
+    <meta name="twitter:title" content="MYED LITE — A Faster MyEducation BC Interface" />
     <meta
         name="twitter:description"
         content="A faster, cleaner interface for MyEducation BC. Check grades, transcript, graduation progress, and report cards."
@@ -84,4 +84,5 @@
             </a>
         </div>
     </div>
+    <p class="text-center text-stone-600 font-mono tracking-wider text-[10px] mt-4">MYED LITE — forked from <a href="https://github.com/judekim0507/better-myed" target="_blank" rel="noopener noreferrer" class="hover:text-amber-accent">better-myed</a> by Jude Kim · made by <a href="https://github.com/sweepz1" target="_blank" rel="noopener noreferrer" class="hover:text-amber-accent">sweepz1</a></p>
 </footer>

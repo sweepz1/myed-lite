@@ -157,7 +157,7 @@
 
 <svelte:head>
 	{#if className}
-		<title>{className} — BETTER-MYED</title>
+		<title>{className} — MYED LITE</title>
 	{/if}
 </svelte:head>
 

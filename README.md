@@ -1,4 +1,6 @@
-# BETTER-MYED
+# MYED LITE
+
+Forked from [better-myed](https://github.com/judekim0507/better-myed) by Jude Kim. This version is made by [sweepz1](https://github.com/sweepz1).
 
 A faster, cleaner interface for [MyEducation BC](https://myeducation.gov.bc.ca). View your grades, assignments, attendance, and schedule — without using MyEd. 
 
@@ -8,7 +10,7 @@ The BC government spent **$95.4 million** on MyEducation BC (Follett Aspen). Wha
 
 $95 million (for reference, a national app, ArriveCAN, was 60 million dollars).
 
-BETTER-MYED reverse-engineers the Aspen servlet and wraps it in an interface that actually works.
+MYED LITE reverse-engineers the Aspen servlet and wraps it in an interface that actually works.
 
 ## Features
 

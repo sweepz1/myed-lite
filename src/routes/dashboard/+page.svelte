@@ -394,7 +394,7 @@
 </script>
 
 <svelte:head>
-    <title>Dashboard — BETTER-MYED</title>
+    <title>Dashboard — MYED LITE</title>
 </svelte:head>
 
 <div
@@ -407,7 +407,7 @@
         >
             <span
                 class="font-brand font-600 text-[11px] tracking-[0.28em] text-stone-200"
-                >BETTER-MYED</span
+                >MYED LITE</span
             >
             <button
                 onclick={async () => {
@@ -1734,7 +1734,7 @@
                         MyEd costs $95.4M.<br />This costs $0.
                     </h2>
                     <p class="text-stone-500 text-sm leading-relaxed">
-                        BETTER-MYED reverse-engineers the Aspen servlet and
+                        MYED LITE reverse-engineers the Aspen servlet and
                         wraps it in an interface that actually works. Your
                         grades, assignments, attendance, and schedule — without
                         using MyEd.

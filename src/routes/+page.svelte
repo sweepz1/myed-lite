@@ -166,7 +166,7 @@
 </script>
 
 <svelte:head>
-	<title>BETTER-MYED — A Faster MyEducation BC Interface</title>
+	<title>MYED LITE — A Faster MyEducation BC Interface</title>
 </svelte:head>
 
 <div class="min-h-screen bg-stone-950 text-stone-100 overflow-hidden">
@@ -180,7 +180,7 @@
 		<div class="absolute bottom-0 left-0 right-0 h-80 bg-gradient-to-t from-stone-950 to-transparent z-[1]"></div>
 
 		<nav class="relative z-10 flex items-center justify-between px-6 md:px-12 lg:px-16 py-6 border-b border-white/[0.06]">
-			<span class="font-brand font-600 text-[11px] tracking-[0.28em] text-stone-200">BETTER-MYED</span>
+			<span class="font-brand font-600 text-[11px] tracking-[0.28em] text-stone-200">MYED LITE</span>
 			<div class="flex items-center gap-6">
 				<a
 					href="https://github.com/judekim0507/better-myed"
