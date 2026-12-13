@@ -238,6 +238,7 @@
 		outline: none;
 		transition: border-color 0.15s;
 		-moz-appearance: textfield;
+		appearance: textfield;
 	}
 	.whatif-input::-webkit-inner-spin-button,
 	.whatif-input::-webkit-outer-spin-button {
