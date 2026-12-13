@@ -203,8 +203,8 @@
 		flex-direction: column;
 		max-height: 85vh;
 		background: var(--color-stone-950);
-		border-top: 1px solid rgba(200, 164, 85, 0.08);
-		box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(200, 164, 85, 0.04);
+		border-top: 2px solid var(--color-amber-accent);
+		box-shadow: 0 -24px 60px rgba(0, 0, 0, 0.65);
 	}
 
 	@media (min-width: 768px) {
@@ -212,8 +212,8 @@
 			max-width: 32rem;
 			left: 50%;
 			transform: translateX(-50%);
-			border-left: 1px solid rgba(200, 164, 85, 0.08);
-			border-right: 1px solid rgba(200, 164, 85, 0.08);
+			border-left: 1px solid rgba(255, 255, 255, 0.08);
+			border-right: 1px solid rgba(255, 255, 255, 0.08);
 			border-radius: 0;
 		}
 	}
@@ -271,27 +271,19 @@
 	.whatif-slider::-webkit-slider-thumb {
 		-webkit-appearance: none;
 		appearance: none;
-		width: 20px;
-		height: 20px;
+		width: 14px;
+		height: 14px;
 		background: var(--color-amber-accent);
-		border: 3px solid var(--color-stone-950);
-		margin-top: -9px;
+		border: 2px solid var(--color-stone-950);
+		margin-top: -6px;
 		cursor: pointer;
-		transition: transform 0.1s ease, box-shadow 0.1s ease;
-	}
-	.whatif-slider::-webkit-slider-thumb:hover {
-		transform: scale(1.2);
-		box-shadow: 0 0 8px rgba(200, 164, 85, 0.4);
-	}
-	.whatif-slider::-webkit-slider-thumb:active {
-		transform: scale(1.3);
-		box-shadow: 0 0 12px rgba(200, 164, 85, 0.5);
 	}
 	.whatif-slider::-moz-range-thumb {
-		width: 20px;
-		height: 20px;
+		width: 14px;
+		height: 14px;
 		background: var(--color-amber-accent);
-		border: 3px solid var(--color-stone-950);
+		border: 2px solid var(--color-stone-950);
+		border-radius: 0;
 		cursor: pointer;
 	}
 

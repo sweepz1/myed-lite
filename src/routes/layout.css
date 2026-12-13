@@ -1,60 +1,107 @@
 @import 'tailwindcss';
 
 @theme {
-	--font-display: 'Syne', sans-serif;
-	--font-body: 'DM Sans', sans-serif;
-	--font-mono: 'JetBrains Mono', monospace;
-	--font-brand: 'Geist Mono', monospace;
+	--font-display: 'Geist', 'DM Sans', sans-serif;
+	--font-body: 'Geist', 'DM Sans', sans-serif;
+	--font-mono: 'Geist Mono', 'JetBrains Mono', monospace;
+	--font-brand: 'Geist Mono', 'JetBrains Mono', monospace;
 
-	--color-stone-950: #0e0f10;
-	--color-stone-900: #141617;
-	--color-stone-850: #191c1e;
-	--color-stone-800: #202426;
-	--color-stone-750: #2c2924;
-	--color-stone-700: #36322c;
-	--color-stone-600: #4d4840;
-	--color-stone-500: #6b655b;
-	--color-stone-400: #918a7e;
-	--color-stone-300: #b5aea2;
-	--color-stone-200: #d4cec5;
-	--color-stone-100: #e8e4dc;
-	--color-stone-50: #f5f2ec;
+	--font-weight-500: 500;
+	--font-weight-600: 600;
+	--font-weight-700: 700;
+	--font-weight-800: 800;
 
-	--color-amber-accent: #c98a5a;
-	--color-amber-dim: #a06a42;
-	--color-amber-glow: #c98a5a24;
+	--color-stone-950: #050505;
+	--color-stone-900: #0c0c0e;
+	--color-stone-850: #111114;
+	--color-stone-800: #1a1a1e;
+	--color-stone-750: #242428;
+	--color-stone-700: #323238;
+	--color-stone-600: #5a5a64;
+	--color-stone-500: #8d8d98;
+	--color-stone-400: #b7b7c0;
+	--color-stone-300: #d2d2d8;
+	--color-stone-200: #e8e8ec;
+	--color-stone-100: #f4f4f6;
+	--color-stone-50: #fafafa;
 
-	--color-terracotta: #b84a35;
-	--color-sage: #5d8a5d;
-	--color-ochre: #c49a3c;
+	--color-amber-accent: #ff4d1c;
+	--color-amber-dim: #c43812;
+	--color-amber-glow: #ff4d1c22;
+
+	--color-terracotta: #ff453a;
+	--color-sage: #3ee08f;
+	--color-ochre: #f5b942;
 }
 
-/* Minimalist pass: soft corners, quiet surfaces */
-button,input,select,textarea{border-radius:10px}
-section,article{border-radius:14px}
+/* Hard edges. Circles that need to stay round set radius inline. */
+button,
+input,
+select,
+textarea,
+section,
+article {
+	border-radius: 0;
+}
 
 ::selection {
 	background: var(--color-amber-accent);
-	color: var(--color-stone-950);
+	color: #050505;
 }
 
 html {
 	background: var(--color-stone-950);
 	color: var(--color-stone-100);
 	font-family: var(--font-body);
-}
-
-/* Hide all scrollbars — feel native */
-::-webkit-scrollbar {
-	display: none;
-}
-html {
+	font-feature-settings: 'ss01' on, 'cv11' on;
+	-webkit-font-smoothing: antialiased;
 	scrollbar-width: none;
 }
 
-/* Prevent horizontal overflow */
-html, body {
+body {
+	background: var(--color-stone-950);
+}
+
+/* Signal bar — one hard accent across every screen */
+body::before {
+	content: '';
+	position: fixed;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 2px;
+	background: var(--color-amber-accent);
+	z-index: 300;
+	pointer-events: none;
+}
+
+::-webkit-scrollbar {
+	display: none;
+}
+
+html,
+body {
 	overflow-x: hidden;
+}
+
+/* App chrome */
+header {
+	background: color-mix(in srgb, var(--color-stone-950) 92%, transparent);
+}
+
+nav.sticky button,
+nav[class*='sticky'] button {
+	font-family: var(--font-mono);
+	font-size: 11px;
+	font-weight: 500;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+	outline: none;
 }
 
 /* loading bar animation */
@@ -76,7 +123,6 @@ html, body {
 	animation: loadbar 1.2s ease-in-out infinite;
 }
 
-/* stagger animation */
 @keyframes slideUp {
 	from {
 		opacity: 0;
@@ -92,7 +138,6 @@ html, body {
 	animation: slideUp 0.3s ease-out both;
 }
 
-/* page transition */
 @keyframes fadeIn {
 	from { opacity: 0; }
 	to { opacity: 1; }
@@ -102,7 +147,6 @@ html, body {
 	animation: fadeIn 0.2s ease-out;
 }
 
-/* View Transitions */
 ::view-transition-old(root),
 ::view-transition-new(root) {
 	animation-duration: 0.25s;
@@ -123,7 +167,6 @@ html, body {
 	from { opacity: 0; transform: translateY(4px); }
 }
 
-/* skeleton shimmer */
 @keyframes shimmer {
 	0% { opacity: 0.4; }
 	50% { opacity: 0.7; }
@@ -134,11 +177,10 @@ html, body {
 	animation: shimmer 1.5s ease-in-out infinite;
 }
 
-/* press feedback for interactive elements */
 .press {
 	transition: scale 0.1s ease, opacity 0.1s ease;
 }
 .press:active {
 	scale: 0.98;
-	opacity: 0.8;
+	opacity: 0.85;
 }

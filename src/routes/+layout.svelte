@@ -55,7 +55,7 @@
                     href="https://judekim.com"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="font-mono tracking-wide hover:text-amber-accent transition-colors duration-200"
+                    class="font-mono uppercase tracking-[0.16em] text-[10px] hover:text-amber-accent transition-colors duration-200"
                 >
                     Jude Kim
                 </a>

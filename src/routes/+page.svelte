@@ -15,7 +15,7 @@
 	let canvas = $state<HTMLCanvasElement | null>(null);
 	let animationId: number | null = null;
 	let gl: WebGLRenderingContext | null = null;
-	let heroVisible = $state(false);
+	let heroVisible = $state(true);
 	let featuresVisible = $state(false);
 	let loginVisible = $state(false);
 
@@ -144,7 +144,6 @@
 
 	onMount(() => {
 		initShader();
-		setTimeout(() => (heroVisible = true), 100);
 	});
 
 	onDestroy(() => {
@@ -171,28 +170,23 @@
 </svelte:head>
 
 <div class="min-h-screen bg-stone-950 text-stone-100 overflow-hidden">
-	<!-- Grain overlay for texture -->
 	<div class="grain"></div>
 
 	<!-- Hero Section -->
 	<section class="relative min-h-screen flex flex-col">
-		<!-- Shader background -->
-		<canvas class="absolute inset-0 w-full h-full opacity-30" bind:this={canvas}></canvas>
-		<!-- Gradient overlays -->
-		<div class="absolute inset-0 bg-stone-950/20 z-[1]"></div>
-		<div class="absolute bottom-0 left-0 right-0 h-96 bg-gradient-to-t from-stone-950 via-stone-950/80 to-transparent z-[1]"></div>
-		<!-- Radial glow behind hero text -->
-		<div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[600px] bg-amber-accent/[0.04] blur-[150px] z-[1] pointer-events-none"></div>
+		<canvas class="shader absolute inset-0 w-full h-full" bind:this={canvas}></canvas>
+		<div class="hero-grid absolute inset-0 z-[1] pointer-events-none"></div>
+		<div class="absolute inset-0 bg-stone-950/40 z-[1]"></div>
+		<div class="absolute bottom-0 left-0 right-0 h-80 bg-gradient-to-t from-stone-950 to-transparent z-[1]"></div>
 
-		<!-- Nav -->
-		<nav class="relative z-10 flex items-center justify-between px-6 md:px-12 lg:px-16 py-6">
-			<span class="font-brand font-800 text-xs tracking-tight text-stone-400">BETTER-MYED</span>
+		<nav class="relative z-10 flex items-center justify-between px-6 md:px-12 lg:px-16 py-6 border-b border-white/[0.06]">
+			<span class="font-brand font-600 text-[11px] tracking-[0.28em] text-stone-200">BETTER-MYED</span>
 			<div class="flex items-center gap-6">
 				<a
 					href="https://github.com/judekim0507/better-myed"
 					target="_blank"
 					rel="noopener noreferrer"
-					class="text-[11px] font-mono text-stone-600 hover:text-stone-300 transition-colors duration-200 hidden sm:flex items-center gap-1.5"
+					class="text-[10px] font-mono uppercase tracking-[0.16em] text-stone-500 hover:text-stone-200 transition-colors duration-200 hidden sm:flex items-center gap-1.5"
 				>
 					<svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor">
 						<path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
@@ -201,7 +195,7 @@
 				</a>
 				<button
 					onclick={() => { showLogin(); }}
-					class="text-[11px] font-mono font-600 text-stone-950 bg-stone-100 px-4 py-2 hover:bg-white transition-colors duration-150 cursor-pointer press"
+					class="text-[10px] font-mono font-600 uppercase tracking-[0.16em] text-stone-950 bg-stone-100 px-4 py-2.5 hover:bg-white transition-colors duration-150 cursor-pointer press"
 				>
 					Sign in
 				</button>
@@ -211,32 +205,31 @@
 		<!-- Hero content -->
 		<div class="relative z-10 flex-1 flex flex-col items-center justify-center px-6 text-center w-full">
 			<div class="max-w-5xl mx-auto w-full {heroVisible ? 'hero-entered' : 'hero-initial'}">
-				<div class="inline-flex items-center gap-2 px-3 py-1.5 border border-stone-800/80 bg-stone-900/40 backdrop-blur-sm mb-10 hero-badge">
-					<span class="w-1.5 h-1.5 bg-sage shrink-0 animate-pulse" style="border-radius: 50% !important;"></span>
-					<span class="text-[11px] font-mono text-stone-500">Open source & free forever</span>
+				<div class="inline-flex items-center gap-2.5 px-3 py-1.5 border border-white/10 bg-stone-950/80 mb-10 hero-badge">
+					<span class="w-1.5 h-1.5 bg-amber-accent shrink-0"></span>
+					<span class="text-[10px] font-mono uppercase tracking-[0.22em] text-stone-400">Open source · free</span>
 				</div>
 
-				<h1 class="font-brand font-800 text-5xl sm:text-6xl md:text-7xl tracking-tighter leading-[1.05] mb-8 hero-title">
-					MyEd,<br/><span class="hero-gradient-text">but better.</span>
+				<h1 class="font-brand font-700 text-5xl sm:text-6xl md:text-7xl tracking-tighter leading-[0.95] mb-8 hero-title">
+					MyEd,<br/><span class="text-amber-accent">but better.</span>
 				</h1>
 
-				<p class="text-stone-400 text-lg sm:text-xl max-w-md mx-auto leading-relaxed mb-14 font-light hero-desc">
-					Your grades, transcript, and schedule — faster and beautifully redesigned.
+				<p class="text-stone-400 text-base sm:text-lg max-w-md mx-auto leading-relaxed mb-14 hero-desc">
+					Grades, transcript, and schedule. Faster, sharper, built for students.
 				</p>
 
 				<div class="flex flex-col sm:flex-row items-center justify-center gap-3 hero-cta">
 					<button
 						onclick={() => { showLogin(); }}
-						class="group relative px-10 py-4 bg-stone-100 text-stone-950 font-display font-600 text-sm tracking-wide transition-all duration-200 hover:bg-white active:scale-[0.98] cursor-pointer overflow-hidden"
+						class="px-10 py-4 bg-stone-100 text-stone-950 font-mono font-600 text-[11px] uppercase tracking-[0.18em] transition-colors duration-150 hover:bg-white active:scale-[0.98] cursor-pointer"
 					>
-						<span class="relative z-10">Get started</span>
-						<div class="absolute inset-0 bg-amber-accent/0 group-hover:bg-amber-accent/10 transition-colors duration-200"></div>
+						Get started
 					</button>
 					<a
 						href="https://github.com/judekim0507/better-myed"
 						target="_blank"
 						rel="noopener noreferrer"
-						class="px-10 py-4 border border-stone-800 text-stone-400 font-display font-500 text-sm tracking-wide hover:border-stone-600 hover:text-stone-200 transition-all duration-200 cursor-pointer press"
+						class="px-10 py-4 border border-white/15 text-stone-300 font-mono font-500 text-[11px] uppercase tracking-[0.18em] hover:border-white/40 hover:text-white transition-colors duration-150 cursor-pointer press"
 					>
 						View source
 					</a>
@@ -247,7 +240,7 @@
 		<!-- Scroll indicator -->
 		<div class="relative z-10 flex justify-center pb-10">
 			<div class="flex flex-col items-center gap-3">
-				<span class="text-[9px] font-mono text-stone-700 uppercase tracking-[0.2em]">Scroll</span>
+				<span class="text-[9px] font-mono text-stone-600 uppercase tracking-[0.28em]">Scroll</span>
 				<div class="w-px h-10 bg-gradient-to-b from-stone-700 to-transparent scroll-line"></div>
 			</div>
 		</div>
@@ -260,22 +253,22 @@
 	>
 		<div class="max-w-5xl mx-auto">
 			<div class="text-center mb-16 md:mb-24 {featuresVisible ? 'reveal' : 'reveal-initial'}">
-				<p class="text-[10px] font-mono text-amber-accent uppercase tracking-[0.25em] mb-4">Features</p>
-				<h2 class="font-brand font-800 text-3xl md:text-4xl lg:text-5xl tracking-tight">Everything MyEd should be.</h2>
+				<p class="text-[10px] font-mono text-amber-accent uppercase tracking-[0.28em] mb-4">Features</p>
+				<h2 class="font-brand font-700 text-3xl md:text-4xl lg:text-5xl tracking-tight">Everything MyEd should be.</h2>
 			</div>
 
-			<div class="grid md:grid-cols-3 gap-px bg-stone-800/30">
+			<div class="grid md:grid-cols-3 gap-px bg-white/[0.08] border border-white/[0.08]">
 				{#each features as feature, i}
 					<div
 						class="feature-card press group bg-stone-950 p-7 md:p-8 {featuresVisible ? 'reveal' : 'reveal-initial'}"
 						style="transition-delay: {80 + i * 60}ms"
 					>
-						<div class="flex items-center justify-between mb-5">
-							<span class="text-[10px] font-mono text-stone-700 group-hover:text-amber-accent transition-colors duration-300">{feature.mono}</span>
-							<div class="w-6 h-px bg-stone-800 group-hover:bg-amber-accent/40 group-hover:w-10 transition-all duration-300"></div>
+						<div class="flex items-center justify-between mb-6">
+							<span class="text-[11px] font-mono text-amber-accent">{String(i + 1).padStart(2, '0')}</span>
+							<span class="text-[10px] font-mono uppercase tracking-[0.16em] text-stone-600 group-hover:text-stone-300 transition-colors duration-300">{feature.mono}</span>
 						</div>
-						<h3 class="font-display font-600 text-stone-200 text-base mb-2.5 group-hover:text-stone-50 transition-colors duration-300">{feature.title}</h3>
-						<p class="text-stone-500 text-sm leading-relaxed group-hover:text-stone-400 transition-colors duration-300">{feature.desc}</p>
+						<h3 class="font-display font-600 text-stone-100 text-base mb-2.5 tracking-tight">{feature.title}</h3>
+						<p class="text-stone-500 text-sm leading-relaxed">{feature.desc}</p>
 					</div>
 				{/each}
 			</div>
@@ -288,13 +281,10 @@
 		class="px-6 md:px-12 lg:px-16 py-24 md:py-32 relative"
 		use:observeVisibility={(v) => (loginVisible = v)}
 	>
-		<!-- Ambient glow behind login -->
-		<div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-amber-accent/[0.03] blur-[120px] pointer-events-none"></div>
-
-		<div class="max-w-[400px] mx-auto relative">
+		<div class="max-w-[400px] mx-auto relative border border-white/[0.08] bg-stone-950 px-6 py-10 md:px-8">
 			<div class="text-center mb-10 {loginVisible ? 'reveal' : 'reveal-initial'}">
-				<p class="text-[10px] font-mono text-amber-accent uppercase tracking-[0.25em] mb-4">Get started</p>
-				<h2 class="font-brand font-800 text-2xl md:text-3xl tracking-tight mb-3">Sign in</h2>
+				<p class="text-[10px] font-mono text-amber-accent uppercase tracking-[0.28em] mb-4">Get started</p>
+				<h2 class="font-brand font-700 text-2xl md:text-3xl tracking-tight mb-3">Sign in</h2>
 				<p class="text-stone-500 text-sm">Use your MyEducation BC credentials.</p>
 			</div>
 
@@ -313,7 +303,7 @@
 						bind:value={username}
 						onfocus={() => (focused = 'user')}
 						onblur={() => (focused = null)}
-						class="w-full px-4 py-3 bg-stone-900/50 border text-stone-100 text-sm placeholder-stone-700 outline-none transition-all duration-200 {focused === 'user' ? 'border-stone-400 bg-stone-900/80' : 'border-stone-800 hover:border-stone-700'}"
+						class="w-full px-4 py-3 bg-stone-900 border text-stone-100 text-sm placeholder-stone-700 outline-none transition-colors duration-150 {focused === 'user' ? 'border-amber-accent' : 'border-white/10 hover:border-white/25'}"
 						placeholder="Student number"
 						autocomplete="username"
 						required
@@ -330,7 +320,7 @@
 						bind:value={password}
 						onfocus={() => (focused = 'pass')}
 						onblur={() => (focused = null)}
-						class="w-full px-4 py-3 bg-stone-900/50 border text-stone-100 text-sm placeholder-stone-700 outline-none transition-all duration-200 {focused === 'pass' ? 'border-stone-400 bg-stone-900/80' : 'border-stone-800 hover:border-stone-700'}"
+						class="w-full px-4 py-3 bg-stone-900 border text-stone-100 text-sm placeholder-stone-700 outline-none transition-colors duration-150 {focused === 'pass' ? 'border-amber-accent' : 'border-white/10 hover:border-white/25'}"
 						placeholder="Enter password"
 						autocomplete="current-password"
 						required
@@ -363,7 +353,7 @@
 					disabled={loading}
 					class="group w-full cursor-pointer"
 				>
-					<div class="px-4 py-3.5 bg-stone-100 text-stone-950 font-display font-600 text-sm tracking-wide text-center transition-all duration-200 {loading ? 'opacity-70' : 'group-hover:bg-white group-hover:shadow-[0_0_30px_rgba(200,164,85,0.08)] group-active:scale-[0.98]'}">
+					<div class="px-4 py-3.5 bg-amber-accent text-stone-950 font-mono font-600 text-[11px] uppercase tracking-[0.18em] text-center transition-colors duration-150 {loading ? 'opacity-70' : 'group-hover:bg-[#ff6a40] group-active:scale-[0.98]'}">
 						{#if loading}
 							<span class="flex items-center justify-center gap-2">
 								<span class="w-3 h-3 border-2 border-stone-950/30 border-t-stone-950 animate-spin" style="border-radius: 50% !important;"></span>
@@ -427,19 +417,17 @@
 		}
 	}
 
-	/* Gradient text for "but better" */
-	.hero-gradient-text {
-		background: linear-gradient(135deg, var(--color-stone-400) 0%, var(--color-amber-accent) 50%, var(--color-stone-500) 100%);
-		background-size: 200% auto;
-		-webkit-background-clip: text;
-		-webkit-text-fill-color: transparent;
-		background-clip: text;
-		animation: gradientShift 6s ease-in-out infinite alternate;
+	.shader {
+		opacity: 0.45;
+		filter: contrast(1.4) saturate(0.55);
 	}
 
-	@keyframes gradientShift {
-		0% { background-position: 0% center; }
-		100% { background-position: 200% center; }
+	.hero-grid {
+		background-image:
+			linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+			linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+		background-size: 72px 72px;
+		mask-image: radial-gradient(ellipse at 50% 40%, black 10%, transparent 72%);
 	}
 
 	/* Scroll line animation */
@@ -472,14 +460,18 @@
 	.feature-card::before {
 		content: '';
 		position: absolute;
-		inset: 0;
-		background: linear-gradient(135deg, var(--color-amber-accent) 0%, transparent 60%);
-		opacity: 0;
-		transition: opacity 0.4s ease;
-		pointer-events: none;
+		top: 0;
+		left: 0;
+		width: 0;
+		height: 2px;
+		background: var(--color-amber-accent);
+		transition: width 0.25s ease;
 	}
 	.feature-card:hover::before {
-		opacity: 0.03;
+		width: 100%;
+	}
+	.feature-card:hover {
+		background: #0a0a0c;
 	}
 
 	/* Reduced motion */
@@ -491,8 +483,8 @@
 			animation: none;
 			opacity: 1;
 		}
-		.hero-gradient-text {
-			animation: none;
+		.shader {
+			opacity: 0.2;
 		}
 		.scroll-line {
 			animation: none;

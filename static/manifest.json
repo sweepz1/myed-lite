@@ -4,8 +4,8 @@
 	"description": "A faster, cleaner interface for MyEducation BC. Check grades, transcript, graduation progress, and report cards.",
 	"start_url": "/",
 	"display": "standalone",
-	"background_color": "#0a0908",
-	"theme_color": "#0a0908",
+	"background_color": "#050505",
+	"theme_color": "#050505",
 	"icons": [
 		{
 			"src": "/icon-192.png",

@@ -406,7 +406,7 @@
             class="max-w-6xl mx-auto px-4 md:px-6 py-4 flex items-center justify-between"
         >
             <span
-                class="font-brand font-700 text-stone-200 text-sm tracking-tight"
+                class="font-brand font-600 text-[11px] tracking-[0.28em] text-stone-200"
                 >BETTER-MYED</span
             >
             <button
@@ -622,7 +622,7 @@
                             {getTimeGreeting()}
                         </p>
                         <h1
-                            class="font-display font-700 text-2xl md:text-3xl text-stone-50 tracking-tight mb-2"
+                            class="font-display font-700 text-3xl md:text-4xl text-stone-50 tracking-tighter mb-2"
                         >
                             Your overview
                         </h1>
