@@ -65,7 +65,21 @@
         term: string;
         grade: string | null;
         assignments: GradeAssignment[];
+        termMarks: { category: string; terms: Record<string, string> }[];
+        finalGrade: string | null;
+        lastPostedGrade: { term: string; value: string } | null;
         error?: boolean;
+    }
+
+    // A class's headline grade: the class-list grade if MyEd posted one,
+    // otherwise its last posted grade, otherwise its final grade.
+    function headlineGrade(cls: ClassInfo): string | null {
+        if (cls.grade) return cls.grade;
+        const group = allGrades?.find((g) => g.oid === cls.oid);
+        return group?.lastPostedGrade?.value ?? group?.finalGrade ?? null;
+    }
+    function headlineIsPosted(cls: ClassInfo): boolean {
+        return !cls.grade && !!headlineGrade(cls);
     }
     let allGrades = $state<GradeGroup[] | null>(null);
     let gradesLoading = $state(false);
@@ -630,20 +644,24 @@
         {:else}
         <div style="view-transition-name: tab-content">
         {#if tab === "home"}
-            {@const gradedClasses = classes.filter(
-                (c) => c.grade && !isNaN(parseFloat(c.grade)),
-            )}
+            {@const gradedClasses = classes
+                .map((c) => ({ cls: c, headline: headlineGrade(c) }))
+                .filter(
+                    (g) => g.headline && !isNaN(parseFloat(g.headline)),
+                )}
             {@const avgGrade = gradedClasses.length
                 ? Math.round(
                       gradedClasses.reduce(
-                          (s, c) => s + parseFloat(c.grade!),
+                          (s, g) => s + parseFloat(g.headline!),
                           0,
                       ) / gradedClasses.length,
                   )
                 : null}
             {@const highestClass = gradedClasses.length
                 ? gradedClasses.reduce((a, b) =>
-                      parseFloat(a.grade!) > parseFloat(b.grade!) ? a : b,
+                      parseFloat(a.headline!) > parseFloat(b.headline!)
+                          ? a
+                          : b,
                   )
                 : null}
 
@@ -900,10 +918,10 @@
                             </p>
                             <p
                                 class="font-mono font-600 text-xl {gradeColor(
-                                    highestClass?.grade ?? null,
+                                    highestClass?.headline ?? null,
                                 )}"
                             >
-                                {highestClass?.grade ?? "--"}
+                                {highestClass?.headline ?? "--"}
                             </p>
                         </div>
                     </div>
@@ -959,10 +977,10 @@
                             Retry
                         </button>
                     </div>
-                {:else if allGrades && allGrades.some((g) => g.assignments.length)}
+                {:else if allGrades && allGrades.some((g) => g.assignments.length || g.lastPostedGrade || g.finalGrade || g.termMarks.length)}
                     <div class="border border-stone-800">
                         {#each allGrades as group}
-                            {#if group.assignments.length}
+                            {#if group.assignments.length || group.lastPostedGrade || group.finalGrade || group.termMarks.length}
                                 {@const numeric = group.assignments.filter(
                                     (a) =>
                                         a.pct && !isNaN(parseFloat(a.pct)),
@@ -1001,11 +1019,58 @@
                                     >
                                         {#if groupAvg !== null}
                                             <span
-                                                class="text-[11px] font-mono {gradeColor(
+                                                class="hidden sm:inline text-[11px] font-mono {gradeColor(
                                                     String(groupAvg),
                                                 )}"
                                                 >avg {groupAvg}%</span
                                             >
+                                        {/if}
+                                        {#if group.lastPostedGrade && group.lastPostedGrade.value !== group.grade}
+                                            <span
+                                                class="flex items-center gap-1.5"
+                                                title="Last posted grade ({group
+                                                    .lastPostedGrade.term})"
+                                            >
+                                                <span
+                                                    class="hidden sm:inline text-[9px] font-mono text-stone-500 uppercase tracking-wider"
+                                                    >Last posted</span
+                                                >
+                                                <span
+                                                    class="px-2 py-0.5 font-mono text-xs font-600 {gradeColor(
+                                                        group.lastPostedGrade
+                                                            .value,
+                                                    )} {gradeBg(
+                                                        group.lastPostedGrade
+                                                            .value,
+                                                    )} border {gradeBorder(
+                                                        group.lastPostedGrade
+                                                            .value,
+                                                    )}"
+                                                    >{group.lastPostedGrade
+                                                        .value}</span
+                                                >
+                                            </span>
+                                        {/if}
+                                        {#if group.finalGrade && group.finalGrade !== group.grade && group.finalGrade !== group.lastPostedGrade?.value}
+                                            <span
+                                                class="flex items-center gap-1.5"
+                                                title="Final grade"
+                                            >
+                                                <span
+                                                    class="hidden sm:inline text-[9px] font-mono text-stone-500 uppercase tracking-wider"
+                                                    >Final</span
+                                                >
+                                                <span
+                                                    class="px-2 py-0.5 font-mono text-xs font-600 {gradeColor(
+                                                        group.finalGrade,
+                                                    )} {gradeBg(
+                                                        group.finalGrade,
+                                                    )} border {gradeBorder(
+                                                        group.finalGrade,
+                                                    )}"
+                                                    >{group.finalGrade}</span
+                                                >
+                                            </span>
                                         {/if}
                                         {#if group.grade}
                                             <span
@@ -1021,6 +1086,33 @@
                                         {/if}
                                     </span>
                                 </div>
+                                {#if group.termMarks.some((m) => m.category.trim().toLowerCase() !== "last posted grade")}
+                                    <div
+                                        class="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 md:px-5 py-2 border-b border-stone-800/40 bg-stone-950"
+                                    >
+                                        {#each group.termMarks.filter((m) => m.category.trim().toLowerCase() !== "last posted grade") as mark}
+                                            {#each Object.entries(mark.terms) as [term, value]}
+                                                <span
+                                                    class="flex items-center gap-1.5 text-[11px] font-mono"
+                                                >
+                                                    <span
+                                                        class="text-stone-500"
+                                                        >{mark.category}</span
+                                                    >
+                                                    <span
+                                                        class="text-[9px] text-stone-600 uppercase"
+                                                        >{term}</span
+                                                    >
+                                                    <span
+                                                        class="font-600 {gradeColor(
+                                                            value,
+                                                        )}">{value}</span
+                                                    >
+                                                </span>
+                                            {/each}
+                                        {/each}
+                                    </div>
+                                {/if}
                                 {#each group.assignments as a}
                                     <div
                                         class="grid grid-cols-[1fr_auto] md:grid-cols-[1fr_100px_110px_70px] gap-x-4 px-4 md:px-5 py-2.5 border-b border-stone-800/40 hover:bg-stone-900/40 transition-colors duration-100"
@@ -1152,15 +1244,19 @@
                                 >{cls.room}</span
                             >
                             <span class="text-right self-center">
-                                {#if cls.grade}
+                                {#if headlineGrade(cls)}
+                                    {@const headline = headlineGrade(cls)}
                                     <span
                                         class="inline-block whitespace-nowrap px-2 py-0.5 font-mono text-xs font-600 {gradeColor(
-                                            cls.grade,
+                                            headline,
                                         )} {gradeBg(
-                                            cls.grade,
-                                        )} border {gradeBorder(cls.grade)}"
+                                            headline,
+                                        )} border {gradeBorder(headline)}"
+                                        title={headlineIsPosted(cls)
+                                            ? "Last posted grade"
+                                            : undefined}
                                     >
-                                        {cls.grade}
+                                        {headline}
                                     </span>
                                 {:else}
                                     <span
@@ -1192,15 +1288,19 @@
                                 >
                                     {cls.name}
                                 </h3>
-                                {#if cls.grade}
+                                {#if headlineGrade(cls)}
+                                    {@const headline = headlineGrade(cls)}
                                     <span
                                         class="shrink-0 px-2 py-0.5 font-mono text-xs font-600 {gradeColor(
-                                            cls.grade,
+                                            headline,
                                         )} {gradeBg(
-                                            cls.grade,
-                                        )} border {gradeBorder(cls.grade)}"
+                                            headline,
+                                        )} border {gradeBorder(headline)}"
+                                        title={headlineIsPosted(cls)
+                                            ? "Last posted grade"
+                                            : undefined}
                                     >
-                                        {cls.grade}
+                                        {headline}
                                     </span>
                                 {:else}
                                     <span
