@@ -85,6 +85,27 @@
         } catch {}
     }
 
+    // Minimizable class groups in All grades (term marks + assignments).
+    let collapsedGroups = $state<Record<string, boolean>>({});
+
+    function toggleGroup(oid: string) {
+        collapsedGroups = {
+            ...collapsedGroups,
+            [oid]: !collapsedGroups[oid],
+        };
+        haptic.trigger("selection");
+        try {
+            localStorage.setItem(
+                "collapsed_grade_groups",
+                JSON.stringify(
+                    Object.keys(collapsedGroups).filter(
+                        (k) => collapsedGroups[k],
+                    ),
+                ),
+            );
+        } catch {}
+    }
+
     // The grade a class shows in the current mode, with an honest label for
     // whichever value actually filled in (selected type first, then the
     // class-list grade, then the other type).
@@ -353,6 +374,14 @@
             const savedMode = localStorage.getItem("grade_mode");
             if (savedMode === "posted" || savedMode === "final") {
                 gradeMode = savedMode;
+            }
+            const savedCollapsed = JSON.parse(
+                localStorage.getItem("collapsed_grade_groups") ?? "[]",
+            );
+            if (Array.isArray(savedCollapsed)) {
+                collapsedGroups = Object.fromEntries(
+                    savedCollapsed.map((oid) => [oid, true]),
+                );
             }
         } catch {}
 
@@ -1071,6 +1100,38 @@
                                 <div
                                     class="flex items-center justify-between gap-3 px-4 md:px-5 py-2.5 bg-stone-900 border-b border-stone-800"
                                 >
+                                    <span class="flex items-center gap-2 min-w-0">
+                                        <button
+                                            onclick={() =>
+                                                toggleGroup(group.oid)}
+                                            aria-expanded={!collapsedGroups[
+                                                group.oid
+                                            ]}
+                                            aria-label={collapsedGroups[
+                                                group.oid
+                                            ]
+                                                ? `Expand ${group.name} grades`
+                                                : `Minimize ${group.name} grades`}
+                                            title={collapsedGroups[group.oid]
+                                                ? "Expand"
+                                                : "Minimize"}
+                                            class="shrink-0 -ml-1 p-1 text-stone-500 hover:text-stone-100 transition-colors cursor-pointer"
+                                        >
+                                            <svg
+                                                class="w-3.5 h-3.5 transition-transform duration-200 {collapsedGroups[
+                                                    group.oid
+                                                ]
+                                                    ? '-rotate-90'
+                                                    : ''}"
+                                                viewBox="0 0 12 12"
+                                                fill="none"
+                                                stroke="currentColor"
+                                                stroke-width="2"
+                                                stroke-linecap="square"
+                                            >
+                                                <path d="M2 4l4 4 4-4" />
+                                            </svg>
+                                        </button>
                                     <a
                                         href="/class/{group.oid}?name={encodeURIComponent(
                                             group.name,
@@ -1088,6 +1149,7 @@
                                             >{group.term}</span
                                         >
                                     </a>
+                                    </span>
                                     <span
                                         class="flex items-center gap-2 shrink-0"
                                     >
@@ -1136,6 +1198,7 @@
                                         {/if}
                                     </span>
                                 </div>
+                                {#if !collapsedGroups[group.oid]}
                                 {#if group.termMarks.some((m) => m.category.trim().toLowerCase() !== "last posted grade")}
                                     <div
                                         class="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 md:px-5 py-2 border-b border-stone-800/40 bg-stone-950"
@@ -1227,6 +1290,7 @@
                                         </span>
                                     </div>
                                 {/each}
+                                {/if}
                             {/if}
                         {/each}
                     </div>
