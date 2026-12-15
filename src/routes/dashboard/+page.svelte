@@ -208,10 +208,29 @@
                     : g;
             });
             cacheGrades();
+            void prefetchUnseenDetails();
         } catch {
             if (!allGrades) gradesError = true;
         } finally {
             gradesLoading = false;
+        }
+    }
+
+    // Background check (after the fast summary renders): quietly load
+    // unseen classes one at a time so the blue dot only shows where
+    // there are actual graded assignments, and expanding is instant.
+    let prefetching = false;
+    async function prefetchUnseenDetails() {
+        if (prefetching) return;
+        prefetching = true;
+        try {
+            await new Promise((r) => setTimeout(r, 1200));
+            for (const group of allGrades ?? []) {
+                if (seenGroups[group.oid] || group.loaded) continue;
+                await loadGroupDetail(group);
+            }
+        } finally {
+            prefetching = false;
         }
     }
 
@@ -1232,9 +1251,9 @@
                                                 <path d="M2 4l4 4 4-4" />
                                             </svg>
                                         </button>
-                                        {#if !seenGroups[group.oid]}
+                                        {#if !seenGroups[group.oid] && group.loaded && group.assignments.length}
                                             <span
-                                                class="shrink-0 w-1 h-1 rounded-full bg-blue-500"
+                                                class="shrink-0 w-[3px] h-[3px] rounded-full bg-blue-500"
                                                 title="Not viewed yet"
                                                 aria-label="Not viewed yet"
                                             ></span>
