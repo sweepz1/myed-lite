@@ -189,6 +189,7 @@
             const res = await fetch("/api/grades");
             if (!res.ok) throw new Error("grades failed");
             const summary: GradeGroup[] = await res.json();
+            if (!summary.length) throw new Error("empty grades summary");
             // Keep any class detail already loaded (this visit or cached);
             // the summary only refreshes the headline grades.
             const previous = new Map(
@@ -208,7 +209,7 @@
                     : g;
             });
             cacheGrades();
-            void prefetchUnseenDetails();
+            void prefetchDetails();
         } catch {
             if (!allGrades) gradesError = true;
         } finally {
@@ -216,17 +217,23 @@
         }
     }
 
-    // Background check (after the fast summary renders): quietly load
-    // unseen classes one at a time so the blue dot only shows where
-    // there are actual graded assignments, and expanding is instant.
+    // Background fill-in (after the fast summary renders): quietly load
+    // each class one at a time, unseen first, so headline Last posted /
+    // Final badges appear, the blue dot only shows where there are
+    // actual graded assignments, and expanding is instant.
     let prefetching = false;
-    async function prefetchUnseenDetails() {
+    async function prefetchDetails() {
         if (prefetching) return;
         prefetching = true;
         try {
-            await new Promise((r) => setTimeout(r, 1200));
-            for (const group of allGrades ?? []) {
-                if (seenGroups[group.oid] || group.loaded) continue;
+            await new Promise((r) => setTimeout(r, 800));
+            const queue = [...(allGrades ?? [])].sort(
+                (a, b) =>
+                    Number(!!seenGroups[a.oid]) -
+                    Number(!!seenGroups[b.oid]),
+            );
+            for (const group of queue) {
+                if (group.loaded) continue;
                 await loadGroupDetail(group);
             }
         } finally {

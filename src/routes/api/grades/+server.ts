@@ -14,15 +14,16 @@ function normalize(name: string): string {
 }
 
 async function fetchSummary(session: any) {
-	// Both are read-only pages that don't select a class, so they can
-	// run at the same time instead of queueing behind each other.
-	const [classes, transcript] = await Promise.all([
-		getClasses(session),
-		getTranscript(session).catch(
-			() => [] as Awaited<ReturnType<typeof getTranscript>>
-			// Final grades are a bonus; the class list still counts.
-		),
-	]);
+	// Sequential on purpose: parallel requests on the same Aspen session
+	// race and the class list comes back empty.
+	const classes = await getClasses(session);
+	if (!classes.length) throw new Error('Empty class list');
+	let transcript: Awaited<ReturnType<typeof getTranscript>> = [];
+	try {
+		transcript = await getTranscript(session);
+	} catch {
+		// Final grades are a bonus; the class list still counts.
+	}
 
 	return classes
 		.filter((cls) => cls.oid)
