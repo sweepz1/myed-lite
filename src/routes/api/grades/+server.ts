@@ -1,72 +1,42 @@
 import { json } from '@sveltejs/kit';
-import {
-	getClasses,
-	getAssignments,
-	getClassDetail,
-	withSelectedClass,
-	type TermMark,
-} from '$lib/server/myed';
+import { getClasses, getTranscript } from '$lib/server/myed';
 import { getSession, relogin, persistSession } from '$lib/server/session';
 import { getCached, setCache, sessionKey } from '$lib/server/cache';
 import type { RequestHandler } from './$types';
 
-// MyEd shows a "Last posted grade" row in some classes' term marks. Pull the
-// most recent term's value out so Overview can badge it without digging.
-function lastPostedGrade(termMarks: TermMark[]): { term: string; value: string } | null {
-	const row = termMarks.find(
-		(m) => m.category.trim().toLowerCase() === 'last posted grade'
-	);
-	if (!row) return null;
-	const entries = Object.entries(row.terms).filter(([, v]) => v && v.trim() && v.trim() !== '--');
-	if (!entries.length) return null;
-	const [term, value] = entries[entries.length - 1];
-	return { term, value: value.trim() };
+// Fast summary for the Overview "All grades" section: one class-list request
+// plus one transcript request (final grades for every course at once).
+// Assignment-level detail is lazy-loaded per class from /api/grades/[oid]
+// only when Evan un-minimizes that class — Aspen keeps the active class in
+// its server session, so reading every class up front is ~25 slow requests.
+function normalize(name: string): string {
+	return name.toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
 }
 
-// Every graded assignment across all classes, grouped by class, for the
-// Overview "All grades" section — plus each class's term marks, final grade,
-// and last posted grade where MyEd has them. Classes are read one at a time
-// because Aspen keeps the active class in the server-side session.
-async function fetchAllGrades(session: any) {
+async function fetchSummary(session: any) {
 	const classes = await getClasses(session);
-	const groups = [];
+	let transcript: Awaited<ReturnType<typeof getTranscript>> = [];
+	try {
+		transcript = await getTranscript(session);
+	} catch {
+		// Final grades are a bonus; the class list still counts.
+	}
 
-	for (const cls of classes) {
-		if (!cls.oid) continue;
-		try {
-			const { assignments, detail } = await withSelectedClass(
-				session,
-				cls.oid,
-				async (s) => {
-					const assignments = await getAssignments(s);
-					let detail = { termMarks: [] as TermMark[], finalGrade: '' };
-					try {
-						detail = await getClassDetail(s);
-					} catch {
-						// Term marks are a bonus; assignments still count.
-					}
-					return { assignments, detail };
-				}
-			);
-			const graded = assignments.filter((a) => {
-				const pct = (a.pct ?? '').trim();
-				const score = (a.score ?? '').trim();
-				return (pct && pct !== '--') || (score && score !== '--');
+	return classes
+		.filter((cls) => cls.oid)
+		.map((cls) => {
+			const target = normalize(cls.name);
+			const match = transcript.find((entry) => {
+				const course = normalize(entry.course);
+				return (
+					entry.finalGrade &&
+					entry.finalGrade !== '--' &&
+					(course === target ||
+						course.includes(target) ||
+						target.includes(course))
+				);
 			});
-			groups.push({
-				oid: cls.oid,
-				name: cls.name,
-				teacher: cls.teacher,
-				term: cls.term,
-				grade: cls.grade,
-				assignments: graded,
-				termMarks: detail.termMarks,
-				finalGrade: detail.finalGrade || null,
-				lastPostedGrade: lastPostedGrade(detail.termMarks),
-			});
-		} catch {
-			// One class failing shouldn't blank the whole section.
-			groups.push({
+			return {
 				oid: cls.oid,
 				name: cls.name,
 				teacher: cls.teacher,
@@ -74,49 +44,38 @@ async function fetchAllGrades(session: any) {
 				grade: cls.grade,
 				assignments: [],
 				termMarks: [],
-				finalGrade: null,
+				finalGrade: match?.finalGrade ?? null,
 				lastPostedGrade: null,
-				error: true,
-			});
-		}
-	}
-
-	return groups;
-}
-
-function hasAnyGrade(groups: Awaited<ReturnType<typeof fetchAllGrades>>) {
-	return groups.some(
-		(g) => g.assignments.length > 0 || g.lastPostedGrade || g.finalGrade
-	);
+				loaded: false,
+			};
+		});
 }
 
 export const GET: RequestHandler = async ({ cookies }) => {
 	let session: any = await getSession(cookies);
 	if (!session) return json({ error: 'Not logged in' }, { status: 401 });
 
-	let key = sessionKey('grades', session.cookies);
+	let key = sessionKey('grades-summary', session.cookies);
 	const cached = getCached(key);
 	if (cached) return json(cached);
 
 	session._formData = JSON.parse(cookies.get('myed_formdata') ?? '{}');
 
 	try {
-		const groups = await fetchAllGrades(session);
+		const groups = await fetchSummary(session);
 		persistSession(cookies, session);
-		// Only cache when at least one class actually returned grades, so a
-		// transient MyEd failure doesn't stick for the full TTL.
-		if (hasAnyGrade(groups)) setCache(key, groups, 60);
+		if (groups.length) setCache(key, groups, 300);
 		return json(groups);
 	} catch {
 		const fresh: any = await relogin(cookies);
 		if (!fresh) return json({ error: 'Session expired' }, { status: 401 });
 
-		key = sessionKey('grades', fresh.cookies);
+		key = sessionKey('grades-summary', fresh.cookies);
 		fresh._formData = {};
 		try {
-			const groups = await fetchAllGrades(fresh);
+			const groups = await fetchSummary(fresh);
 			persistSession(cookies, fresh);
-			if (hasAnyGrade(groups)) setCache(key, groups, 60);
+			if (groups.length) setCache(key, groups, 300);
 			return json(groups);
 		} catch {
 			return json({ error: 'Failed to load grades' }, { status: 500 });

@@ -68,6 +68,8 @@
         termMarks: { category: string; terms: Record<string, string> }[];
         finalGrade: string | null;
         lastPostedGrade: { term: string; value: string } | null;
+        loaded?: boolean;
+        detailError?: boolean;
         error?: boolean;
     }
 
@@ -104,6 +106,7 @@
         };
         if (expanding) {
             seenGroups = { ...seenGroups, [group.oid]: true };
+            loadGroupDetail(group);
         }
         haptic.trigger("selection");
         try {
@@ -154,18 +157,92 @@
     let allGrades = $state<GradeGroup[] | null>(null);
     let gradesLoading = $state(false);
     let gradesError = $state(false);
+    let detailLoading = $state<Record<string, boolean>>({});
+
+    // Instant cache: last-loaded grades render immediately, then refresh
+    // in the background. Cleared on sign out.
+    function cacheGrades() {
+        try {
+            if (allGrades) {
+                localStorage.setItem(
+                    "all_grades_cache",
+                    JSON.stringify(allGrades),
+                );
+            }
+        } catch {}
+    }
+    function readCachedGrades(): GradeGroup[] | null {
+        try {
+            const raw = localStorage.getItem("all_grades_cache");
+            const parsed = raw ? JSON.parse(raw) : null;
+            return Array.isArray(parsed) && parsed.length ? parsed : null;
+        } catch {
+            return null;
+        }
+    }
 
     async function loadGrades() {
+        if (!allGrades) allGrades = readCachedGrades();
         gradesLoading = true;
         gradesError = false;
         try {
             const res = await fetch("/api/grades");
             if (!res.ok) throw new Error("grades failed");
-            allGrades = await res.json();
+            const summary: GradeGroup[] = await res.json();
+            // Keep any class detail already loaded (this visit or cached);
+            // the summary only refreshes the headline grades.
+            const previous = new Map(
+                (allGrades ?? []).map((g) => [g.oid, g]),
+            );
+            allGrades = summary.map((g) => {
+                const old = previous.get(g.oid);
+                return old?.loaded
+                    ? {
+                          ...g,
+                          assignments: old.assignments,
+                          termMarks: old.termMarks,
+                          lastPostedGrade: old.lastPostedGrade,
+                          finalGrade: old.finalGrade ?? g.finalGrade,
+                          loaded: true,
+                      }
+                    : g;
+            });
+            cacheGrades();
         } catch {
-            gradesError = true;
+            if (!allGrades) gradesError = true;
         } finally {
             gradesLoading = false;
+        }
+    }
+
+    // Lazy per-class detail: only fetched when a group is un-minimized.
+    async function loadGroupDetail(group: GradeGroup) {
+        if (group.loaded || detailLoading[group.oid]) return;
+        detailLoading = { ...detailLoading, [group.oid]: true };
+        try {
+            const res = await fetch(`/api/grades/${group.oid}`);
+            if (!res.ok) throw new Error("detail failed");
+            const detail = await res.json();
+            allGrades = (allGrades ?? []).map((g) =>
+                g.oid === group.oid
+                    ? {
+                          ...g,
+                          assignments: detail.assignments,
+                          termMarks: detail.termMarks,
+                          lastPostedGrade: detail.lastPostedGrade,
+                          finalGrade: detail.finalGrade ?? g.finalGrade,
+                          loaded: true,
+                          detailError: false,
+                      }
+                    : g,
+            );
+            cacheGrades();
+        } catch {
+            allGrades = (allGrades ?? []).map((g) =>
+                g.oid === group.oid ? { ...g, detailError: true } : g,
+            );
+        } finally {
+            detailLoading = { ...detailLoading, [group.oid]: false };
         }
     }
     let tab = $state<Tab>("home");
@@ -546,6 +623,9 @@
             >
             <button
                 onclick={async () => {
+                    try {
+                        localStorage.removeItem("all_grades_cache");
+                    } catch {}
                     await fetch("/api/logout", { method: "POST" });
                     navigator.serviceWorker?.controller?.postMessage({ type: 'LOGOUT' });
                     goto("/");
@@ -1024,10 +1104,7 @@
                         All grades
                         {#if allGrades}
                             <span class="text-stone-600 normal-case tracking-normal">
-                                · {allGrades.reduce(
-                                    (s, g) => s + g.assignments.length,
-                                    0,
-                                )} graded
+                                · {allGrades.length} classes
                             </span>
                         {/if}
                     </h2>
@@ -1074,7 +1151,7 @@
                         {/each}
                     </div>
                     <p class="mt-3 text-[11px] font-mono text-stone-600">
-                        Reading every class from MyEd…
+                        Loading grades…
                     </p>
                 {:else if gradesError}
                     <div
@@ -1090,10 +1167,10 @@
                             Retry
                         </button>
                     </div>
-                {:else if allGrades && allGrades.some((g) => g.assignments.length || g.lastPostedGrade || g.finalGrade || g.termMarks.length)}
+                {:else if allGrades && allGrades.length}
                     <div class="border border-stone-800">
                         {#each allGrades as group}
-                            {#if group.assignments.length || group.lastPostedGrade || group.finalGrade || group.termMarks.length}
+                            {#if true}
                                 {@const numeric = group.assignments.filter(
                                     (a) =>
                                         a.pct && !isNaN(parseFloat(a.pct)),
@@ -1212,6 +1289,33 @@
                                     </span>
                                 </div>
                                 {#if !isCollapsed(group)}
+                                {#if detailLoading[group.oid] && !group.loaded}
+                                    <div class="px-4 md:px-5 py-3.5 border-b border-stone-800/40">
+                                        <div class="h-3 w-1/2 bg-stone-900 skeleton"></div>
+                                        <p class="mt-2 text-[11px] font-mono text-stone-600">
+                                            Loading {group.name} grades…
+                                        </p>
+                                    </div>
+                                {:else if group.detailError && !group.loaded}
+                                    <div class="px-4 md:px-5 py-3.5 border-b border-stone-800/40 flex items-center justify-between gap-4">
+                                        <p class="text-sm text-stone-500">
+                                            Couldn't load this class.
+                                        </p>
+                                        <button
+                                            onclick={() =>
+                                                loadGroupDetail(group)}
+                                            class="shrink-0 text-[11px] font-mono uppercase tracking-wider text-amber-accent hover:text-stone-100 transition-colors cursor-pointer"
+                                        >
+                                            Retry
+                                        </button>
+                                    </div>
+                                {:else if group.loaded && !group.assignments.length && !group.termMarks.length}
+                                    <div class="px-4 md:px-5 py-3.5 border-b border-stone-800/40">
+                                        <p class="text-sm text-stone-600 font-mono">
+                                            No grades posted yet
+                                        </p>
+                                    </div>
+                                {/if}
                                 {#if group.termMarks.some((m) => m.category.trim().toLowerCase() !== "last posted grade")}
                                     <div
                                         class="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 md:px-5 py-2 border-b border-stone-800/40 bg-stone-950"
