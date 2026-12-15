@@ -205,7 +205,7 @@
         gradesLoading = true;
         gradesError = false;
         try {
-            const res = await fetch("/api/grades");
+            const res = await fetchTimeout("/api/grades");
             if (!res.ok) throw new Error("grades failed");
             const summary: GradeGroup[] = await res.json();
             if (!summary.length) throw new Error("empty grades summary");
@@ -268,7 +268,7 @@
         if ((!force && group.loaded) || detailLoading[group.oid]) return;
         detailLoading = { ...detailLoading, [group.oid]: true };
         try {
-            const res = await fetch(`/api/grades/${group.oid}`);
+            const res = await fetchTimeout(`/api/grades/${group.oid}`);
             if (!res.ok) throw new Error("detail failed");
             const detail = await res.json();
             allGrades = (allGrades ?? []).map((g) =>
@@ -565,6 +565,10 @@
         await loadClasses();
     });
 
+    function fetchTimeout(url: string, ms = 25000): Promise<Response> {
+        return fetch(url, { signal: AbortSignal.timeout(ms) });
+    }
+
     let classesError = $state(false);
     async function loadClasses() {
         // Instant render from device cache; MyEd can take 10s+ on a bad
@@ -584,7 +588,7 @@
         if (!classes.length) loading = true;
         classesError = false;
         try {
-            const res = await fetch("/api/classes");
+            const res = await fetchTimeout("/api/classes");
             if (res.status === 401) {
                 goto("/");
                 return;

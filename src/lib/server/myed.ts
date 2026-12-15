@@ -75,7 +75,7 @@ const UA =
 /** Every Aspen fetch gets a timeout so a hung request can't hold the
  *  class-selection lock (and every queued read) indefinitely. */
 function aspFetch(url: string, init: RequestInit = {}): Promise<Response> {
-	return fetch(url, { ...init, signal: AbortSignal.timeout(15_000) });
+	return fetch(url, { ...init, signal: AbortSignal.timeout(8_000) });
 }
 
 /** An expired Aspen session returns the login page with HTTP 200, which
