@@ -119,28 +119,34 @@
         } catch {}
     }
 
-    // The grade a class shows in the current mode, with an honest label for
-    // whichever value actually filled in (selected type first, then the
-    // class-list grade, then the other type).
+    // The grade a class shows in the current mode. Strict: Final mode
+    // shows the final grade or "--" (not posted yet), never the last
+    // posted grade dressed up as final — switching tabs must visibly
+    // change what you're looking at.
     function groupHeadline(
         group: GradeGroup | undefined,
         classGrade: string | null,
     ): { label: string; value: string } | null {
-        const posted = group?.lastPostedGrade
-            ? {
-                  label: `Last posted (${group.lastPostedGrade.term})`,
-                  value: group.lastPostedGrade.value,
-              }
-            : null;
-        const final = group?.finalGrade
-            ? { label: "Final grade", value: group.finalGrade }
-            : null;
-        const listed = classGrade
-            ? { label: "Grade", value: classGrade }
-            : null;
-        return gradeMode === "posted"
-            ? (posted ?? listed ?? final)
-            : (final ?? listed ?? posted);
+        const clean = (v: string | null | undefined) =>
+            v && v.trim() && v.trim() !== "--" ? v.trim() : null;
+        if (gradeMode === "final") {
+            if (!group?.loaded && !clean(group?.finalGrade)) return null;
+            return {
+                label: "Final grade",
+                value: clean(group?.finalGrade) ?? "--",
+            };
+        }
+        const posted = clean(group?.lastPostedGrade?.value);
+        if (posted) {
+            return {
+                label: `Last posted (${group!.lastPostedGrade!.term})`,
+                value: posted,
+            };
+        }
+        const listed = clean(classGrade);
+        if (listed) return { label: "Grade", value: listed };
+        if (group?.loaded) return { label: "Last posted", value: "--" };
+        return null;
     }
     function headlineGrade(cls: ClassInfo): string | null {
         return groupHeadline(
@@ -161,7 +167,9 @@
 
     // Instant cache: last-loaded grades render immediately, then refresh
     // in the background. Cleared on sign out.
+    let signedOut = false;
     function cacheGrades() {
+        if (signedOut) return;
         try {
             if (allGrades) {
                 localStorage.setItem(
@@ -175,7 +183,18 @@
         try {
             const raw = localStorage.getItem("all_grades_cache");
             const parsed = raw ? JSON.parse(raw) : null;
-            return Array.isArray(parsed) && parsed.length ? parsed : null;
+            if (!Array.isArray(parsed) || !parsed.length) return null;
+            // Discard caches from older builds / corruption instead of
+            // crashing the Overview render.
+            const valid = parsed.every(
+                (g) =>
+                    g &&
+                    typeof g.oid === "string" &&
+                    typeof g.name === "string" &&
+                    Array.isArray(g.assignments) &&
+                    Array.isArray(g.termMarks),
+            );
+            return valid ? parsed : null;
         } catch {
             return null;
         }
@@ -192,8 +211,12 @@
             if (!summary.length) throw new Error("empty grades summary");
             // Keep any class detail already loaded (this visit or cached);
             // the summary only refreshes the headline grades.
+            const summaryOids = new Set(summary.map((g) => g.oid));
+            const overlaps = (allGrades ?? []).some((g) =>
+                summaryOids.has(g.oid),
+            );
             const previous = new Map(
-                (allGrades ?? []).map((g) => [g.oid, g]),
+                (overlaps ? (allGrades ?? []) : []).map((g) => [g.oid, g]),
             );
             allGrades = summary.map((g) => {
                 const old = previous.get(g.oid);
@@ -203,7 +226,7 @@
                           assignments: old.assignments,
                           termMarks: old.termMarks,
                           lastPostedGrade: old.lastPostedGrade,
-                          finalGrade: old.finalGrade ?? g.finalGrade,
+                          finalGrade: g.finalGrade ?? old.finalGrade,
                           loaded: true,
                       }
                     : g;
@@ -233,8 +256,7 @@
                     Number(!!seenGroups[b.oid]),
             );
             for (const group of queue) {
-                if (group.loaded) continue;
-                await loadGroupDetail(group);
+                await loadGroupDetail(group, true);
             }
         } finally {
             prefetching = false;
@@ -242,8 +264,8 @@
     }
 
     // Lazy per-class detail: only fetched when a group is un-minimized.
-    async function loadGroupDetail(group: GradeGroup) {
-        if (group.loaded || detailLoading[group.oid]) return;
+    async function loadGroupDetail(group: GradeGroup, force = false) {
+        if ((!force && group.loaded) || detailLoading[group.oid]) return;
         detailLoading = { ...detailLoading, [group.oid]: true };
         try {
             const res = await fetch(`/api/grades/${group.oid}`);
@@ -265,7 +287,9 @@
             cacheGrades();
         } catch {
             allGrades = (allGrades ?? []).map((g) =>
-                g.oid === group.oid ? { ...g, detailError: true } : g,
+                g.oid === group.oid && !g.loaded
+                    ? { ...g, detailError: true }
+                    : g,
             );
         } finally {
             detailLoading = { ...detailLoading, [group.oid]: false };
@@ -398,11 +422,23 @@
         const todayStr = getDateStr(now);
         todayDow = now.getDay();
 
-        const stored = localStorage.getItem("streak_data");
-        let data: { lastDate: string; count: number; history: string[] } =
-            stored
-                ? JSON.parse(stored)
-                : { lastDate: "", count: 0, history: [] };
+        let data: { lastDate: string; count: number; history: string[] } = {
+            lastDate: "",
+            count: 0,
+            history: [],
+        };
+        try {
+            const stored = localStorage.getItem("streak_data");
+            const parsed = stored ? JSON.parse(stored) : null;
+            if (
+                parsed &&
+                typeof parsed.lastDate === "string" &&
+                typeof parsed.count === "number" &&
+                Array.isArray(parsed.history)
+            ) {
+                data = parsed;
+            }
+        } catch {}
 
         if (data.lastDate === todayStr) {
             // Already visited today
@@ -506,7 +542,8 @@
         // PWA: check if already installed or dismissed recently
         const isStandalone = window.matchMedia("(display-mode: standalone)").matches
             || (navigator as any).standalone === true;
-        const dismissed = localStorage.getItem("pwa_dismissed");
+        let dismissed: string | null = null;
+        try { dismissed = localStorage.getItem("pwa_dismissed"); } catch {}
         const dismissedRecently = dismissed && Date.now() - parseInt(dismissed) < 7 * 24 * 60 * 60 * 1000;
 
         if (!isStandalone && !dismissedRecently) {
@@ -525,20 +562,39 @@
             }
         }
 
-        const res = await fetch("/api/classes");
-        if (!res.ok) {
-            goto("/");
-            return;
-        }
-        classes = await res.json();
-        loading = false;
-        // All grades loads in the background so Overview isn't blocked on
-        // reading every class from MyEd.
-        loadGrades();
+        await loadClasses();
     });
 
+    let classesError = $state(false);
+    async function loadClasses() {
+        loading = true;
+        classesError = false;
+        try {
+            const res = await fetch("/api/classes");
+            if (res.status === 401) {
+                goto("/");
+                return;
+            }
+            if (!res.ok) throw new Error("classes failed");
+            const data = await res.json();
+            if (!Array.isArray(data) || !data.length) {
+                throw new Error("empty classes");
+            }
+            classes = data;
+            // All grades loads in the background so Overview isn't blocked
+            // on reading every class from MyEd.
+            loadGrades();
+        } catch {
+            classesError = true;
+        } finally {
+            loading = false;
+        }
+    }
+
+    let tabRequestSeq = 0;
     async function loadTab(t: Tab) {
         if (tab === t) return;
+        const seq = ++tabRequestSeq;
         haptic.trigger("selection");
 
         const update = () => { tab = t; };
@@ -583,13 +639,31 @@
                 if (res.ok) locker = await res.json();
             }
         } finally {
-            tabLoading = false;
+            if (seq === tabRequestSeq) tabLoading = false;
         }
+    }
+
+    // BC proficiency scale (Grades 8-9) mapped onto the colour scale.
+    function proficiencyTier(grade: string): number | null {
+        const g = grade.trim().toUpperCase();
+        if (g.startsWith("EXT")) return 86;
+        if (g.startsWith("PRF") || g.startsWith("PRO")) return 73;
+        if (g.startsWith("DEV")) return 50;
+        if (g.startsWith("EME")) return 0;
+        if (g === "A") return 86;
+        if (g === "B") return 73;
+        if (g === "C" || g === "C+") return 50;
+        if (g === "F") return 0;
+        return null;
+    }
+    function gradeNum(grade: string): number {
+        const num = gradeNum(grade);
+        return isNaN(num) ? (proficiencyTier(grade) ?? NaN) : num;
     }
 
     function gradeColor(grade: string | null): string {
         if (!grade) return "text-stone-600";
-        const num = parseFloat(grade);
+        const num = gradeNum(grade);
         if (isNaN(num)) return "text-amber-accent";
         if (num >= 86) return "text-sage";
         if (num >= 73) return "text-amber-accent";
@@ -599,7 +673,7 @@
 
     function gradeBg(grade: string | null): string {
         if (!grade) return "bg-stone-800/30";
-        const num = parseFloat(grade);
+        const num = gradeNum(grade);
         if (isNaN(num)) return "bg-amber-accent/5";
         if (num >= 86) return "bg-sage/5";
         if (num >= 73) return "bg-amber-accent/5";
@@ -609,7 +683,7 @@
 
     function gradeBorder(grade: string | null): string {
         if (!grade) return "border-stone-800";
-        const num = parseFloat(grade);
+        const num = gradeNum(grade);
         if (isNaN(num)) return "border-amber-accent/20";
         if (num >= 86) return "border-sage/20";
         if (num >= 73) return "border-amber-accent/20";
@@ -649,6 +723,8 @@
             >
             <button
                 onclick={async () => {
+                    signedOut = true;
+                    allGrades = null;
                     try {
                         localStorage.removeItem("all_grades_cache");
                     } catch {}
@@ -1577,7 +1653,19 @@
                     {/each}
                 </div>
 
-                {#if !classes.length}
+                {#if classesError}
+                    <div class="py-24 text-center">
+                        <p class="text-stone-500 font-mono text-sm">
+                            Couldn't load your classes from MyEd.
+                        </p>
+                        <button
+                            onclick={loadClasses}
+                            class="mt-4 text-[11px] font-mono uppercase tracking-wider text-amber-accent hover:text-stone-100 transition-colors cursor-pointer"
+                        >
+                            Retry
+                        </button>
+                    </div>
+                {:else if !classes.length}
                     <div class="py-24 text-center">
                         <p class="text-stone-600 font-mono text-sm">
                             No classes found

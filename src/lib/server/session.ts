@@ -27,15 +27,41 @@ export async function getSession(cookies: Cookies): Promise<MyEdSession | null> 
 /**
  * Re-login using saved encrypted credentials.
  */
+// Single-flight: concurrent relogins invalidate each other (login starts
+// by invalidating SSO), so parallel API calls share one login attempt.
+const reloginInFlight = new Map<string, Promise<MyEdSession | null>>();
+
 export async function relogin(cookies: Cookies): Promise<MyEdSession | null> {
 	const encCreds = cookies.get('myed_creds');
 	if (!encCreds) return null;
 
-	const creds = decryptCreds(encCreds);
-	if (!creds) return null;
+	let attempt = reloginInFlight.get(encCreds);
+	if (!attempt) {
+		attempt = (async () => {
+			const creds = decryptCreds(encCreds);
+			if (!creds) return null;
+			try {
+				return await login(creds.username, creds.password);
+			} catch {
+				// MyEd unreachable etc. — treat as no session, not a 500.
+				return null;
+			}
+		})();
+		reloginInFlight.set(encCreds, attempt);
+		attempt.finally(() => {
+			if (reloginInFlight.get(encCreds) === attempt) {
+				reloginInFlight.delete(encCreds);
+			}
+		});
+	}
 
-	const session = await login(creds.username, creds.password);
-	if (!session) return null;
+	const session = await attempt;
+	if (!session) {
+		// Saved password no longer works. Drop it instead of making a
+		// fresh bad-password attempt on every API call (lockout risk).
+		cookies.delete('myed_creds', { path: '/' });
+		return null;
+	}
 
 	cookies.set('myed_session', session.cookies, {
 		...COOKIE_OPTS,
@@ -43,6 +69,16 @@ export async function relogin(cookies: Cookies): Promise<MyEdSession | null> {
 	});
 
 	return session;
+}
+
+/** Safe-parse the Struts form-data cookie; malformed = empty, not a 500. */
+export function parseFormData(cookies: Cookies): Record<string, string> {
+	try {
+		const parsed = JSON.parse(cookies.get('myed_formdata') ?? '{}');
+		return parsed && typeof parsed === 'object' ? parsed : {};
+	} catch {
+		return {};
+	}
 }
 
 /**

@@ -72,6 +72,29 @@ const REST_URL = 'https://myeducation.gov.bc.ca/app/rest';
 const UA =
 	'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 
+/** Every Aspen fetch gets a timeout so a hung request can't hold the
+ *  class-selection lock (and every queued read) indefinitely. */
+function aspFetch(url: string, init: RequestInit = {}): Promise<Response> {
+	return fetch(url, { ...init, signal: AbortSignal.timeout(15_000) });
+}
+
+/** An expired Aspen session returns the login page with HTTP 200, which
+ *  parsers read as "empty data". Throw instead so routes relogin. */
+function assertLoggedIn(html: string, status: number) {
+	if (status !== 200 || html.includes('Not Logged On')) {
+		throw new Error('Aspen session expired');
+	}
+}
+
+function isMyEdUrl(url: string): boolean {
+	try {
+		const u = new URL(url);
+		return u.protocol === 'https:' && u.hostname === 'myeducation.gov.bc.ca';
+	} catch {
+		return false;
+	}
+}
+
 /**
  * Fetch a URL and follow same-origin redirects manually so we can capture
  * every Set-Cookie along the chain.
@@ -83,7 +106,7 @@ async function resolveRedirectChain(
 ): Promise<{ cookies: string; status: number; body: string }> {
 	let url = startUrl;
 	let out = cookies;
-	let r = await fetch(url, { headers: { cookie: out }, redirect: 'manual' });
+	let r = await aspFetch(url, { headers: { cookie: out }, redirect: 'manual' });
 	out = extractCookies(r, out);
 
 	let redirects = 0;
@@ -95,9 +118,9 @@ async function resolveRedirectChain(
 		if (!location) break;
 		const next = new URL(location, url).toString();
 		// Only follow redirects to the expected domain
-		if (!next.startsWith('https://myeducation.gov.bc.ca')) break;
+		if (!isMyEdUrl(next)) break;
 		url = next;
-		r = await fetch(url, { headers: { cookie: out }, redirect: 'manual' });
+		r = await aspFetch(url, { headers: { cookie: out }, redirect: 'manual' });
 		out = extractCookies(r, out);
 		redirects++;
 	}
@@ -109,7 +132,7 @@ async function resolveRedirectChain(
 /** Quick check that the cookies actually hold a logged-in Aspen session. */
 async function isLoggedIn(cookies: string): Promise<boolean> {
 	try {
-		const r = await fetch(`${BASE_URL}/home.do`, {
+		const r = await aspFetch(`${BASE_URL}/home.do`, {
 			headers: { cookie: cookies },
 			redirect: 'follow',
 		});
@@ -125,7 +148,7 @@ export async function login(
 	password: string
 ): Promise<MyEdSession | null> {
 	// Step 1: Invalidate existing SSO
-	const r1 = await fetch(`${BASE_URL}/rest/vithar/ssoVerify/invalidate`, {
+	const r1 = await aspFetch(`${BASE_URL}/rest/vithar/ssoVerify/invalidate`, {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify({ withCredentials: true }),
@@ -134,7 +157,7 @@ export async function login(
 	let cookies = extractCookies(r1, '');
 
 	// Step 2: Auth via REST API -> authToken + aspenSessionId
-	const r2 = await fetch(`${REST_URL}/auth`, {
+	const r2 = await aspFetch(`${REST_URL}/auth`, {
 		method: 'POST',
 		headers: {
 			'content-type': 'application/x-www-form-urlencoded',
@@ -177,7 +200,7 @@ export async function login(
 		attempts.push(async () => {
 			const body = new URLSearchParams({ authToken: token, deploymentId: 'aspen' });
 			if (sessionId) body.set('aspenSessionId', sessionId);
-			const r = await fetch(`${REST_URL}/aspen/sso`, {
+			const r = await aspFetch(`${REST_URL}/aspen/sso`, {
 				method: 'POST',
 				headers: {
 					'content-type': 'application/x-www-form-urlencoded',
@@ -196,7 +219,7 @@ export async function login(
 				const loc = r.headers.get('location');
 				if (loc) {
 					const next = new URL(loc, `${REST_URL}/aspen/sso`).toString();
-					if (next.startsWith('https://myeducation.gov.bc.ca')) {
+					if (isMyEdUrl(next)) {
 						const res = await resolveRedirectChain(next, c);
 						c = res.cookies;
 					}
@@ -228,13 +251,13 @@ export async function login(
 }
 
 export async function getClasses(session: MyEdSession): Promise<ClassInfo[]> {
-	const r = await fetch(
+	const r = await aspFetch(
 		`${BASE_URL}/portalClassList.do?navkey=academics.classes.list`,
 		{ headers: { cookie: session.cookies }, redirect: 'follow' }
 	);
 	const html = await r.text();
 
-	if (html.includes('Not Logged On') && r.status === 404) {
+	if (html.includes('Not Logged On')) {
 		throw new Error('Session expired');
 	}
 
@@ -282,7 +305,7 @@ export async function selectClass(
 		userParam: classOid,
 	});
 
-	const r = await fetch(`${BASE_URL}/portalClassList.do`, {
+	const r = await aspFetch(`${BASE_URL}/portalClassList.do`, {
 		method: 'POST',
 		headers: {
 			cookie: session.cookies,
@@ -352,11 +375,12 @@ export interface ClassDetail {
 }
 
 export async function getClassDetail(session: MyEdSession): Promise<ClassDetail> {
-	const r = await fetch(
+	const r = await aspFetch(
 		`${BASE_URL}/portalClassDetail.do?navkey=academics.classes.list.detail`,
 		{ headers: { cookie: session.cookies }, redirect: 'follow' }
 	);
 	const html = await r.text();
+	assertLoggedIn(html, r.status);
 	const $ = cheerio.load(html);
 
 	// Parse Average Summary grid (#dataGridRight)
@@ -404,7 +428,7 @@ export async function getClassDetail(session: MyEdSession): Promise<ClassDetail>
 }
 
 export async function getAssignments(session: MyEdSession): Promise<Assignment[]> {
-	const r = await fetch(
+	const r = await aspFetch(
 		`${BASE_URL}/portalAssignmentList.do?navkey=academics.classes.list.gcd`,
 		{ headers: { cookie: session.cookies }, redirect: 'follow' }
 	);
@@ -458,11 +482,12 @@ export interface AttendanceRecord {
 }
 
 export async function getAttendance(session: MyEdSession): Promise<AttendanceRecord[]> {
-	const r = await fetch(
+	const r = await aspFetch(
 		`${BASE_URL}/studentAttendanceList.do?navkey=myInfo.att.list`,
 		{ headers: { cookie: session.cookies }, redirect: 'follow' }
 	);
 	const html = await r.text();
+	assertLoggedIn(html, r.status);
 
 	// Verify we got the attendance page, not a redirect/login
 	if (!html.includes('studentAttendanceList') && !html.includes('attCodeView')) {
@@ -491,11 +516,12 @@ export async function getAttendance(session: MyEdSession): Promise<AttendanceRec
 export async function getStudentInfo(
 	session: MyEdSession
 ): Promise<Record<string, string>> {
-	const r = await fetch(
+	const r = await aspFetch(
 		`${BASE_URL}/portalStudentDetail.do?navkey=myInfo.details.detail`,
 		{ headers: { cookie: session.cookies }, redirect: 'follow' }
 	);
 	const html = await r.text();
+	assertLoggedIn(html, r.status);
 	const $ = cheerio.load(html);
 	const info: Record<string, string> = {};
 
@@ -525,11 +551,12 @@ export async function getStudentInfo(
 }
 
 export async function getGroups(session: MyEdSession): Promise<string[][]> {
-	const r = await fetch(
+	const r = await aspFetch(
 		`${BASE_URL}/portalGroupList.do?navkey=extras.groups.list`,
 		{ headers: { cookie: session.cookies }, redirect: 'follow' }
 	);
 	const html = await r.text();
+	assertLoggedIn(html, r.status);
 	const $ = cheerio.load(html);
 	const groups: string[][] = [];
 
@@ -558,10 +585,11 @@ export interface CalendarData {
 
 export async function getCalendar(session: MyEdSession): Promise<CalendarData> {
 	// Load planner page to establish session context
-	const initR = await fetch(`${BASE_URL}/planner.do?navkey=plannerCalendar.plannerView.planner`, {
+	const initR = await aspFetch(`${BASE_URL}/planner.do?navkey=plannerCalendar.plannerView.planner`, {
 		headers: { cookie: session.cookies }, redirect: 'follow',
 	});
 	const initHtml = await initR.text();
+	assertLoggedIn(initHtml, initR.status);
 	session.token = extractToken(initHtml);
 
 	// Try parsing the full planner page first
@@ -569,10 +597,10 @@ export async function getCalendar(session: MyEdSession): Promise<CalendarData> {
 	if (result.month) return result;
 
 	// If month title missing (full page vs AJAX fragment), navigate prev+next to get AJAX format
-	await fetch(`${BASE_URL}/plannerCalendar.do?userEvent=70`, {
+	await aspFetch(`${BASE_URL}/plannerCalendar.do?userEvent=70`, {
 		headers: { cookie: session.cookies }, redirect: 'follow',
 	});
-	const r = await fetch(`${BASE_URL}/plannerCalendar.do?userEvent=60`, {
+	const r = await aspFetch(`${BASE_URL}/plannerCalendar.do?userEvent=60`, {
 		headers: { cookie: session.cookies }, redirect: 'follow',
 	});
 	return parseCalendarHtml(await r.text());
@@ -580,10 +608,11 @@ export async function getCalendar(session: MyEdSession): Promise<CalendarData> {
 
 export async function navigateCalendarMonth(session: MyEdSession, direction: 'prev' | 'next'): Promise<CalendarData> {
 	const userEvent = direction === 'next' ? '60' : '70';
-	const r = await fetch(`${BASE_URL}/plannerCalendar.do?userEvent=${userEvent}`, {
+	const r = await aspFetch(`${BASE_URL}/plannerCalendar.do?userEvent=${userEvent}`, {
 		headers: { cookie: session.cookies }, redirect: 'follow',
 	});
 	const html = await r.text();
+	assertLoggedIn(html, r.status);
 	return parseCalendarHtml(html);
 }
 
@@ -627,17 +656,18 @@ export interface PublishedReport {
 
 export async function getPublishedReports(session: MyEdSession): Promise<PublishedReport[]> {
 	// First hit home.do to establish context
-	await fetch(`${BASE_URL}/home.do`, {
+	await aspFetch(`${BASE_URL}/home.do`, {
 		headers: { cookie: session.cookies },
 		redirect: 'follow',
 	});
 
 	// Then fetch the published reports widget
-	const r = await fetch(
+	const r = await aspFetch(
 		`${BASE_URL}/publishedReportsWidget.do?groupPageWidgetOid=GPW000000sgrwa&widgetId=publishedReports_8`,
 		{ headers: { cookie: session.cookies }, redirect: 'follow' }
 	);
 	const html = await r.text();
+	assertLoggedIn(html, r.status);
 	const $ = cheerio.load(html);
 	const reports: PublishedReport[] = [];
 
@@ -675,11 +705,11 @@ export async function getPublishedReports(session: MyEdSession): Promise<Publish
 
 export async function getReportPdf(session: MyEdSession, reportOid: string): Promise<Response> {
 	// Re-fetch the widget to get a fresh download URL with valid auth token
-	await fetch(`${BASE_URL}/home.do`, {
+	await aspFetch(`${BASE_URL}/home.do`, {
 		headers: { cookie: session.cookies },
 		redirect: 'follow',
 	});
-	const widgetRes = await fetch(
+	const widgetRes = await aspFetch(
 		`${BASE_URL}/publishedReportsWidget.do?groupPageWidgetOid=GPW000000sgrwa&widgetId=publishedReports_8`,
 		{ headers: { cookie: session.cookies }, redirect: 'follow' }
 	);
@@ -702,7 +732,7 @@ export async function getReportPdf(session: MyEdSession, reportOid: string): Pro
 	}
 
 	// First fetch returns HTML with a window.open(rewriteUrl('...temp/file.pdf'))
-	const dlRes = await fetch(freshUrl, {
+	const dlRes = await aspFetch(freshUrl, {
 		headers: { cookie: session.cookies },
 		redirect: 'follow',
 	});
@@ -718,11 +748,11 @@ export async function getReportPdf(session: MyEdSession, reportOid: string): Pro
 	const pdfUrl = pdfMatch[1].startsWith('http')
 		? pdfMatch[1]
 		: `${BASE_URL}/${pdfMatch[1].replace(/^\//, '')}`;
-	if (!pdfUrl.startsWith('https://myeducation.gov.bc.ca')) {
+	if (!isMyEdUrl(pdfUrl)) {
 		throw new Error('Unexpected PDF URL domain');
 	}
 
-	return fetch(pdfUrl, {
+	return aspFetch(pdfUrl, {
 		headers: { cookie: session.cookies },
 		redirect: 'follow',
 	});
@@ -738,11 +768,12 @@ export interface TranscriptEntry {
 }
 
 export async function getTranscript(session: MyEdSession): Promise<TranscriptEntry[]> {
-	const r = await fetch(
+	const r = await aspFetch(
 		`${BASE_URL}/transcriptList.do?navkey=myInfo.trn.list`,
 		{ headers: { cookie: session.cookies }, redirect: 'follow' }
 	);
 	const html = await r.text();
+	assertLoggedIn(html, r.status);
 	const $ = cheerio.load(html);
 	const entries: TranscriptEntry[] = [];
 
@@ -782,11 +813,12 @@ export interface GradSummary {
 }
 
 export async function getGraduationSummary(session: MyEdSession): Promise<GradSummary> {
-	const r = await fetch(
+	const r = await aspFetch(
 		`${BASE_URL}/graduationSummary.do?includeProjection=false&navkey=myInfo.gradSummary.graduation`,
 		{ headers: { cookie: session.cookies }, redirect: 'follow' }
 	);
 	const html = await r.text();
+	assertLoggedIn(html, r.status);
 	const $ = cheerio.load(html);
 
 	// Program name from the select dropdown, cleaned up
@@ -857,11 +889,12 @@ export async function getGraduationSummary(session: MyEdSession): Promise<GradSu
 }
 
 export async function getLocker(session: MyEdSession): Promise<string[][]> {
-	const r = await fetch(
+	const r = await aspFetch(
 		`${BASE_URL}/studentLockerList.do?navkey=locker.files.list`,
 		{ headers: { cookie: session.cookies }, redirect: 'follow' }
 	);
 	const html = await r.text();
+	assertLoggedIn(html, r.status);
 	const $ = cheerio.load(html);
 	const files: string[][] = [];
 

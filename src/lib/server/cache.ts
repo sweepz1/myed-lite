@@ -19,5 +19,22 @@ export function getCached<T>(key: string): T | null {
 }
 
 export function setCache(key: string, data: unknown, ttlSeconds: number) {
+	// Never cache empty results: an expired Aspen session parses as
+	// empty data, and caching it blanks the UI for the whole TTL.
+	if (Array.isArray(data) && data.length === 0) return;
+	if (
+		data &&
+		typeof data === 'object' &&
+		!Array.isArray(data) &&
+		Object.keys(data).length === 0
+	) {
+		return;
+	}
+	// Bound growth on long-lived instances.
+	if (cache.size > 500) {
+		const now = Date.now();
+		for (const [k, v] of cache) if (v.expires < now) cache.delete(k);
+		if (cache.size > 500) cache.clear();
+	}
 	cache.set(key, { data, expires: Date.now() + ttlSeconds * 1000 });
 }

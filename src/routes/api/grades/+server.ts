@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { getClasses, getTranscript } from '$lib/server/myed';
-import { getSession, relogin, persistSession } from '$lib/server/session';
+import { getSession, relogin, persistSession, parseFormData } from '$lib/server/session';
 import { getCached, setCache, sessionKey } from '$lib/server/cache';
 import type { RequestHandler } from './$types';
 
@@ -19,26 +19,34 @@ async function fetchSummary(session: any) {
 	const classes = await getClasses(session);
 	if (!classes.length) throw new Error('Empty class list');
 	let transcript: Awaited<ReturnType<typeof getTranscript>> = [];
+	let transcriptOk = true;
 	try {
 		transcript = await getTranscript(session);
 	} catch {
 		// Final grades are a bonus; the class list still counts.
+		transcriptOk = false;
 	}
 
-	return classes
+	const groups = classes
 		.filter((cls) => cls.oid)
 		.map((cls) => {
 			const target = normalize(cls.name);
-			const match = transcript.find((entry) => {
-				const course = normalize(entry.course);
-				return (
-					entry.finalGrade &&
-					entry.finalGrade !== '--' &&
-					(course === target ||
-						course.includes(target) ||
-						target.includes(course))
-				);
-			});
+			const usable = transcript.filter(
+				(entry) => entry.finalGrade && entry.finalGrade !== '--'
+			);
+			// Exact course-name match first so e.g. MATHEMATICS 8 doesn't
+			// steal the final grade of MATHEMATICS 8 HONOURS.
+			const match =
+				usable.find((entry) => normalize(entry.course) === target) ??
+				(target
+					? usable.find((entry) => {
+							const course = normalize(entry.course);
+							return (
+								course.length > 0 &&
+								(course.includes(target) || target.includes(course))
+							);
+						})
+					: undefined);
 			return {
 				oid: cls.oid,
 				name: cls.name,
@@ -52,6 +60,7 @@ async function fetchSummary(session: any) {
 				loaded: false,
 			};
 		});
+	return { groups, complete: transcriptOk };
 }
 
 export const GET: RequestHandler = async ({ cookies }) => {
@@ -62,12 +71,12 @@ export const GET: RequestHandler = async ({ cookies }) => {
 	const cached = getCached(key);
 	if (cached) return json(cached);
 
-	session._formData = JSON.parse(cookies.get('myed_formdata') ?? '{}');
+	session._formData = parseFormData(cookies);
 
 	try {
-		const groups = await fetchSummary(session);
+		const { groups, complete } = await fetchSummary(session);
 		persistSession(cookies, session);
-		if (groups.length) setCache(key, groups, 300);
+		if (groups.length && complete) setCache(key, groups, 300);
 		return json(groups);
 	} catch {
 		const fresh: any = await relogin(cookies);
@@ -76,9 +85,9 @@ export const GET: RequestHandler = async ({ cookies }) => {
 		key = sessionKey('grades-summary', fresh.cookies);
 		fresh._formData = {};
 		try {
-			const groups = await fetchSummary(fresh);
+			const { groups, complete } = await fetchSummary(fresh);
 			persistSession(cookies, fresh);
-			if (groups.length) setCache(key, groups, 300);
+			if (groups.length && complete) setCache(key, groups, 300);
 			return json(groups);
 		} catch {
 			return json({ error: 'Failed to load grades' }, { status: 500 });

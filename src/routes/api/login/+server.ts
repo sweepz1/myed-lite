@@ -45,13 +45,24 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 		);
 	}
 
-	const { username, password, remember } = await request.json();
+	let username: unknown, password: unknown, remember: unknown;
+	try {
+		({ username, password, remember } = await request.json());
+	} catch {
+		return json({ error: 'Invalid request' }, { status: 400 });
+	}
 
 	if (!username || !password || typeof username !== 'string' || typeof password !== 'string') {
 		return json({ error: 'Invalid request' }, { status: 400 });
 	}
 
-	const session = await login(username, password);
+	let session;
+	try {
+		session = await login(username.trim(), password);
+	} catch (err) {
+		console.error('MyEd login failed:', err);
+		return json({ error: 'Could not reach MyEducation BC. Try again in a minute.' }, { status: 502 });
+	}
 	if (!session) {
 		recordFailure(ip);
 		return json({ error: 'Invalid login ID or password.' }, { status: 401 });
@@ -59,13 +70,18 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 
 	clearFailures(ip);
 
+	// A previous account's Struts form data / token must not leak into
+	// this login's first class selection.
+	cookies.delete('myed_formdata', { path: '/' });
+	cookies.delete('myed_token', { path: '/' });
+
 	cookies.set('myed_session', session.cookies, {
 		...COOKIE_OPTS,
 		maxAge: 60 * 60,
 	});
 
 	if (remember) {
-		const encryptedCreds = encryptCreds(username, password);
+		const encryptedCreds = encryptCreds(username.trim(), password);
 		if (encryptedCreds) {
 			cookies.set('myed_creds', encryptedCreds, {
 				...COOKIE_OPTS,

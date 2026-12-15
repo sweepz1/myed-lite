@@ -6,7 +6,7 @@ import {
 	withSelectedClass,
 	type TermMark,
 } from '$lib/server/myed';
-import { getSession, relogin, persistSession } from '$lib/server/session';
+import { getSession, relogin, persistSession, parseFormData } from '$lib/server/session';
 import { getCached, setCache, sessionKey } from '$lib/server/cache';
 import type { RequestHandler } from './$types';
 
@@ -30,15 +30,17 @@ async function fetchDetail(session: any, oid: string) {
 	if (!session._formData || Object.keys(session._formData).length === 0) {
 		await getClasses(session);
 	}
-	const { assignments, detail } = await withSelectedClass(session, oid, async (s) => {
+	const { assignments, detail, detailOk } = await withSelectedClass(session, oid, async (s) => {
 		const assignments = await getAssignments(s);
 		let detail = { termMarks: [] as TermMark[], finalGrade: '' };
+		let detailOk = true;
 		try {
 			detail = await getClassDetail(s);
 		} catch {
 			// Term marks are a bonus; assignments still count.
+			detailOk = false;
 		}
-		return { assignments, detail };
+		return { assignments, detail, detailOk };
 	});
 
 	return {
@@ -52,6 +54,7 @@ async function fetchDetail(session: any, oid: string) {
 		finalGrade: detail.finalGrade || null,
 		lastPostedGrade: lastPostedGrade(detail.termMarks),
 		loaded: true,
+		complete: detailOk,
 	};
 }
 
@@ -69,12 +72,12 @@ export const GET: RequestHandler = async ({ params, cookies }) => {
 	const cached = getCached(key);
 	if (cached) return json(cached);
 
-	session._formData = JSON.parse(cookies.get('myed_formdata') ?? '{}');
+	session._formData = parseFormData(cookies);
 
 	try {
 		const detail = await fetchDetail(session, params.oid);
 		persistSession(cookies, session);
-		setCache(key, detail, 300);
+		if (detail.complete) setCache(key, detail, 300);
 		return json(detail);
 	} catch {
 		const fresh: any = await relogin(cookies);
@@ -85,7 +88,7 @@ export const GET: RequestHandler = async ({ params, cookies }) => {
 		try {
 			const detail = await fetchDetail(fresh, params.oid);
 			persistSession(cookies, fresh);
-			setCache(key, detail, 300);
+			if (detail.complete) setCache(key, detail, 300);
 			return json(detail);
 		} catch {
 			return json({ error: 'Failed to load grades' }, { status: 500 });

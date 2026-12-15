@@ -130,7 +130,10 @@
 				classDetail = await detailRes.json();
 			}
 		})().catch((e) => {
-			if (e.name !== 'AbortError') throw e;
+			if (e.name === 'AbortError') return;
+			// Network failure must not leave an infinite skeleton.
+			error = 'Failed to load assignments';
+			loading = false;
 		});
 
 		return () => {

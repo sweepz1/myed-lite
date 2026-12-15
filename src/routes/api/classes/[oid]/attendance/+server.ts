@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { withSelectedClass, getAttendance, getClasses } from '$lib/server/myed';
-import { getSession, relogin, persistSession } from '$lib/server/session';
+import { getSession, relogin, persistSession, parseFormData } from '$lib/server/session';
 import type { RequestHandler } from './$types';
 
 async function ensureFormData(session: any) {
@@ -24,7 +24,7 @@ export const GET: RequestHandler = async ({ params, cookies }) => {
 	let session: any = await getSession(cookies);
 	if (!session) return json({ error: 'Not logged in' }, { status: 401 });
 
-	session._formData = JSON.parse(cookies.get('myed_formdata') ?? '{}');
+	session._formData = parseFormData(cookies);
 
 	try {
 		const records = await fetchAttendance(session, params.oid);

@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { withSelectedClass, getAssignments, getClasses } from '$lib/server/myed';
-import { getSession, relogin, persistSession } from '$lib/server/session';
+import { getSession, relogin, persistSession, parseFormData } from '$lib/server/session';
 import { getCached, setCache, sessionKey } from '$lib/server/cache';
 import type { RequestHandler } from './$types';
 
@@ -29,7 +29,7 @@ export const GET: RequestHandler = async ({ params, cookies }) => {
 	const cached = getCached(key);
 	if (cached) return json(cached);
 
-	session._formData = JSON.parse(cookies.get('myed_formdata') ?? '{}');
+	session._formData = parseFormData(cookies);
 
 	try {
 		const assignments = await fetchAssignments(session, params.oid);
