@@ -14,13 +14,15 @@ function normalize(name: string): string {
 }
 
 async function fetchSummary(session: any) {
-	const classes = await getClasses(session);
-	let transcript: Awaited<ReturnType<typeof getTranscript>> = [];
-	try {
-		transcript = await getTranscript(session);
-	} catch {
-		// Final grades are a bonus; the class list still counts.
-	}
+	// Both are read-only pages that don't select a class, so they can
+	// run at the same time instead of queueing behind each other.
+	const [classes, transcript] = await Promise.all([
+		getClasses(session),
+		getTranscript(session).catch(
+			() => [] as Awaited<ReturnType<typeof getTranscript>>
+			// Final grades are a bonus; the class list still counts.
+		),
+	]);
 
 	return classes
 		.filter((cls) => cls.oid)
