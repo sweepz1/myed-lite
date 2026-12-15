@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { dev } from '$app/environment';
-import { login } from '$lib/server/myed';
+import { login, InvalidCredentialsError } from '$lib/server/myed';
 import { encryptCreds } from '$lib/server/creds';
 import type { RequestHandler } from './$types';
 
@@ -60,12 +60,17 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 	try {
 		session = await login(username.trim(), password);
 	} catch (err) {
+		if (err instanceof InvalidCredentialsError) {
+			recordFailure(ip);
+			return json({ error: 'Invalid login ID or password.' }, { status: 401 });
+		}
+		// MyEd hiccup, not a wrong password: don't count it as a failed
+		// attempt and don't tell the user their password is wrong.
 		console.error('MyEd login failed:', err);
-		return json({ error: 'Could not reach MyEducation BC. Try again in a minute.' }, { status: 502 });
-	}
-	if (!session) {
-		recordFailure(ip);
-		return json({ error: 'Invalid login ID or password.' }, { status: 401 });
+		return json(
+			{ error: 'MyEducation BC is not responding properly right now. Wait a few seconds and try again.' },
+			{ status: 502 }
+		);
 	}
 
 	clearFailures(ip);

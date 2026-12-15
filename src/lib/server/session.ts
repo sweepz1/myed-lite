@@ -1,6 +1,6 @@
 import type { Cookies } from '@sveltejs/kit';
 import { dev } from '$app/environment';
-import { login, type MyEdSession } from './myed';
+import { login, InvalidCredentialsError, type MyEdSession } from './myed';
 import { decryptCreds } from './creds';
 
 const COOKIE_OPTS = {
@@ -42,8 +42,13 @@ export async function relogin(cookies: Cookies): Promise<MyEdSession | null> {
 			if (!creds) return null;
 			try {
 				return await login(creds.username, creds.password);
-			} catch {
-				// MyEd unreachable etc. — treat as no session, not a 500.
+			} catch (err) {
+				if (err instanceof InvalidCredentialsError) {
+					// Saved password is dead: signal caller to drop it.
+					throw err;
+				}
+				// MyEd unreachable etc. — no session this time, but the
+				// saved creds may still be fine; keep them.
 				return null;
 			}
 		})();
@@ -55,13 +60,16 @@ export async function relogin(cookies: Cookies): Promise<MyEdSession | null> {
 		});
 	}
 
-	const session = await attempt;
-	if (!session) {
+	let session: MyEdSession | null;
+	try {
+		session = await attempt;
+	} catch {
 		// Saved password no longer works. Drop it instead of making a
 		// fresh bad-password attempt on every API call (lockout risk).
 		cookies.delete('myed_creds', { path: '/' });
 		return null;
 	}
+	if (!session) return null;
 
 	cookies.set('myed_session', session.cookies, {
 		...COOKIE_OPTS,

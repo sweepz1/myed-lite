@@ -143,10 +143,32 @@ async function isLoggedIn(cookies: string): Promise<boolean> {
 	}
 }
 
+/** Login failed because MyEd rejected the credentials themselves. */
+export class InvalidCredentialsError extends Error {}
+/** Login failed because MyEd hiccuped (5xx, timeout, SSO exchange) —
+ *  the password may be perfectly fine; retrying is safe. */
+export class MyEdUpstreamError extends Error {}
+
 export async function login(
 	username: string,
 	password: string
-): Promise<MyEdSession | null> {
+): Promise<MyEdSession> {
+	try {
+		return await loginOnce(username, password);
+	} catch (err) {
+		// One retry for upstream hiccups only. A rejected password is
+		// never retried (lockout risk).
+		if (err instanceof MyEdUpstreamError) {
+			return loginOnce(username, password);
+		}
+		throw err;
+	}
+}
+
+async function loginOnce(
+	username: string,
+	password: string
+): Promise<MyEdSession> {
 	// Step 1: Invalidate existing SSO
 	const r1 = await aspFetch(`${BASE_URL}/rest/vithar/ssoVerify/invalidate`, {
 		method: 'POST',
@@ -173,10 +195,17 @@ export async function login(
 	});
 	cookies = extractCookies(r2, cookies);
 
-	if (r2.status !== 200) return null;
+	if (r2.status === 401 || r2.status === 403) {
+		throw new InvalidCredentialsError('MyEd rejected the login');
+	}
+	if (r2.status !== 200) {
+		throw new MyEdUpstreamError(`MyEd auth returned ${r2.status}`);
+	}
 
 	const authData = (await r2.json().catch(() => null)) as Record<string, unknown> | null;
-	if (!authData) return null;
+	if (!authData) {
+		throw new MyEdUpstreamError('MyEd auth returned no data');
+	}
 	const token = (authData.authToken ?? authData.token) as string | undefined;
 	const sessionId = (authData.aspenSessionId ?? authData.sessionId) as string | undefined;
 
@@ -241,13 +270,19 @@ export async function login(
 	}
 
 	for (const attempt of attempts) {
-		const candidate = await attempt();
-		if (candidate && (await isLoggedIn(candidate))) {
-			return { cookies: candidate };
+		try {
+			const candidate = await attempt();
+			if (candidate && (await isLoggedIn(candidate))) {
+				return { cookies: candidate };
+			}
+		} catch {
+			// Try the next exchange pattern.
 		}
 	}
 
-	return null;
+	// Auth succeeded but no SSO exchange produced a session: that's a
+	// MyEd-side hiccup, not a wrong password.
+	throw new MyEdUpstreamError('MyEd SSO exchange failed');
 }
 
 export async function getClasses(session: MyEdSession): Promise<ClassInfo[]> {
