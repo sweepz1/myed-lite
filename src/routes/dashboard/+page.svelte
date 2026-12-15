@@ -1111,13 +1111,6 @@
                                     class="flex items-center justify-between gap-3 px-4 md:px-5 py-2.5 bg-stone-900 border-b border-stone-800"
                                 >
                                     <span class="flex items-center gap-2 min-w-0">
-                                        {#if !seenGroups[group.oid]}
-                                            <span
-                                                class="shrink-0 w-2 h-2 rounded-full bg-blue-500"
-                                                title="Not viewed yet"
-                                                aria-label="Not viewed yet"
-                                            ></span>
-                                        {/if}
                                     <a
                                         href="/class/{group.oid}?name={encodeURIComponent(
                                             group.name,
@@ -1162,6 +1155,13 @@
                                                 <path d="M2 4l4 4 4-4" />
                                             </svg>
                                         </button>
+                                        {#if !seenGroups[group.oid]}
+                                            <span
+                                                class="shrink-0 w-1 h-1 rounded-full bg-blue-500"
+                                                title="Not viewed yet"
+                                                aria-label="Not viewed yet"
+                                            ></span>
+                                        {/if}
                                     </span>
                                     <span
                                         class="flex items-center gap-2 shrink-0"
