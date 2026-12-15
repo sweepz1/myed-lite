@@ -567,7 +567,21 @@
 
     let classesError = $state(false);
     async function loadClasses() {
-        loading = true;
+        // Instant render from device cache; MyEd can take 10s+ on a bad
+        // night and the skeleton shouldn't be the whole experience.
+        if (!classes.length) {
+            try {
+                const cached = JSON.parse(
+                    localStorage.getItem("classes_cache") ?? "null",
+                );
+                if (Array.isArray(cached) && cached.length) {
+                    classes = cached;
+                    loading = false;
+                    loadGrades();
+                }
+            } catch {}
+        }
+        if (!classes.length) loading = true;
         classesError = false;
         try {
             const res = await fetch("/api/classes");
@@ -581,11 +595,14 @@
                 throw new Error("empty classes");
             }
             classes = data;
+            try {
+                localStorage.setItem("classes_cache", JSON.stringify(data));
+            } catch {}
             // All grades loads in the background so Overview isn't blocked
             // on reading every class from MyEd.
             loadGrades();
         } catch {
-            classesError = true;
+            if (!classes.length) classesError = true;
         } finally {
             loading = false;
         }
@@ -727,6 +744,7 @@
                     allGrades = null;
                     try {
                         localStorage.removeItem("all_grades_cache");
+                        localStorage.removeItem("classes_cache");
                     } catch {}
                     await fetch("/api/logout", { method: "POST" });
                     navigator.serviceWorker?.controller?.postMessage({ type: 'LOGOUT' });
