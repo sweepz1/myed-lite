@@ -86,13 +86,24 @@
     }
 
     // Minimizable class groups in All grades (term marks + assignments).
+    // A group you haven't un-minimized yet starts minimized with a blue
+    // "unseen" dot; expanding it once marks it seen and clears the dot.
     let collapsedGroups = $state<Record<string, boolean>>({});
+    let seenGroups = $state<Record<string, boolean>>({});
 
-    function toggleGroup(oid: string) {
+    function isCollapsed(group: GradeGroup): boolean {
+        return collapsedGroups[group.oid] ?? !seenGroups[group.oid];
+    }
+
+    function toggleGroup(group: GradeGroup) {
+        const expanding = isCollapsed(group);
         collapsedGroups = {
             ...collapsedGroups,
-            [oid]: !collapsedGroups[oid],
+            [group.oid]: !expanding,
         };
+        if (expanding) {
+            seenGroups = { ...seenGroups, [group.oid]: true };
+        }
         haptic.trigger("selection");
         try {
             localStorage.setItem(
@@ -101,6 +112,12 @@
                     Object.keys(collapsedGroups).filter(
                         (k) => collapsedGroups[k],
                     ),
+                ),
+            );
+            localStorage.setItem(
+                "seen_grade_groups",
+                JSON.stringify(
+                    Object.keys(seenGroups).filter((k) => seenGroups[k]),
                 ),
             );
         } catch {}
@@ -381,6 +398,14 @@
             if (Array.isArray(savedCollapsed)) {
                 collapsedGroups = Object.fromEntries(
                     savedCollapsed.map((oid) => [oid, true]),
+                );
+            }
+            const savedSeen = JSON.parse(
+                localStorage.getItem("seen_grade_groups") ?? "[]",
+            );
+            if (Array.isArray(savedSeen)) {
+                seenGroups = Object.fromEntries(
+                    savedSeen.map((oid) => [oid, true]),
                 );
             }
         } catch {}
@@ -1103,24 +1128,20 @@
                                     <span class="flex items-center gap-2 min-w-0">
                                         <button
                                             onclick={() =>
-                                                toggleGroup(group.oid)}
-                                            aria-expanded={!collapsedGroups[
-                                                group.oid
-                                            ]}
-                                            aria-label={collapsedGroups[
-                                                group.oid
-                                            ]
+                                                toggleGroup(group)}
+                                            aria-expanded={!isCollapsed(group)}
+                                            aria-label={isCollapsed(group)
                                                 ? `Expand ${group.name} grades`
                                                 : `Minimize ${group.name} grades`}
-                                            title={collapsedGroups[group.oid]
+                                            title={isCollapsed(group)
                                                 ? "Expand"
                                                 : "Minimize"}
                                             class="shrink-0 -ml-1 p-1 text-stone-500 hover:text-stone-100 transition-colors cursor-pointer"
                                         >
                                             <svg
-                                                class="w-3.5 h-3.5 transition-transform duration-200 {collapsedGroups[
-                                                    group.oid
-                                                ]
+                                                class="w-3.5 h-3.5 transition-transform duration-200 {isCollapsed(
+                                                    group,
+                                                )
                                                     ? '-rotate-90'
                                                     : ''}"
                                                 viewBox="0 0 12 12"
@@ -1132,6 +1153,13 @@
                                                 <path d="M2 4l4 4 4-4" />
                                             </svg>
                                         </button>
+                                        {#if !seenGroups[group.oid]}
+                                            <span
+                                                class="shrink-0 w-2 h-2 rounded-full bg-blue-500"
+                                                title="Not viewed yet"
+                                                aria-label="Not viewed yet"
+                                            ></span>
+                                        {/if}
                                     <a
                                         href="/class/{group.oid}?name={encodeURIComponent(
                                             group.name,
@@ -1198,7 +1226,7 @@
                                         {/if}
                                     </span>
                                 </div>
-                                {#if !collapsedGroups[group.oid]}
+                                {#if !isCollapsed(group)}
                                 {#if group.termMarks.some((m) => m.category.trim().toLowerCase() !== "last posted grade")}
                                     <div
                                         class="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 md:px-5 py-2 border-b border-stone-800/40 bg-stone-950"
