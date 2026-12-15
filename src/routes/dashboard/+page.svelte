@@ -50,6 +50,40 @@
 
     let classes = $state<ClassInfo[]>([]);
     let loading = $state(true);
+
+    interface GradeAssignment {
+        name: string;
+        due: string;
+        pct: string;
+        score: string;
+        feedback: string;
+    }
+    interface GradeGroup {
+        oid: string;
+        name: string;
+        teacher: string;
+        term: string;
+        grade: string | null;
+        assignments: GradeAssignment[];
+        error?: boolean;
+    }
+    let allGrades = $state<GradeGroup[] | null>(null);
+    let gradesLoading = $state(false);
+    let gradesError = $state(false);
+
+    async function loadGrades() {
+        gradesLoading = true;
+        gradesError = false;
+        try {
+            const res = await fetch("/api/grades");
+            if (!res.ok) throw new Error("grades failed");
+            allGrades = await res.json();
+        } catch {
+            gradesError = true;
+        } finally {
+            gradesLoading = false;
+        }
+    }
     let tab = $state<Tab>("home");
     let studentInfo = $state<Record<string, string>>({});
     let groups = $state<string[][]>([]);
@@ -297,6 +331,9 @@
         }
         classes = await res.json();
         loading = false;
+        // All grades loads in the background so Overview isn't blocked on
+        // reading every class from MyEd.
+        loadGrades();
     });
 
     async function loadTab(t: Tab) {
@@ -872,6 +909,193 @@
                     </div>
                 </section>
             {/if}
+
+            <!-- All grades -->
+            <section class="py-6 border-b border-stone-800/50">
+                <div
+                    class="flex items-center justify-between mb-4 stagger-in"
+                    style="animation-delay: 110ms"
+                >
+                    <h2
+                        class="text-[11px] font-mono font-500 text-stone-400 uppercase tracking-wider"
+                    >
+                        All grades
+                    </h2>
+                    {#if allGrades}
+                        <span class="text-[11px] font-mono text-stone-600">
+                            {allGrades.reduce(
+                                (s, g) => s + g.assignments.length,
+                                0,
+                            )} graded
+                        </span>
+                    {/if}
+                </div>
+
+                {#if gradesLoading && !allGrades}
+                    <div class="grid gap-[1px] bg-stone-800/50">
+                        {#each Array(4) as _, i}
+                            <div class="bg-stone-950 px-4 md:px-5 py-3.5">
+                                <div
+                                    class="h-3 w-2/3 bg-stone-900 skeleton"
+                                    style="animation-delay: {i * 60}ms"
+                                ></div>
+                            </div>
+                        {/each}
+                    </div>
+                    <p class="mt-3 text-[11px] font-mono text-stone-600">
+                        Reading every class from MyEd…
+                    </p>
+                {:else if gradesError}
+                    <div
+                        class="border border-stone-800 px-4 md:px-5 py-6 flex items-center justify-between gap-4"
+                    >
+                        <p class="text-sm text-stone-500">
+                            Couldn't load your grades.
+                        </p>
+                        <button
+                            onclick={loadGrades}
+                            class="shrink-0 text-[11px] font-mono uppercase tracking-wider text-amber-accent hover:text-stone-100 transition-colors cursor-pointer"
+                        >
+                            Retry
+                        </button>
+                    </div>
+                {:else if allGrades && allGrades.some((g) => g.assignments.length)}
+                    <div class="border border-stone-800">
+                        {#each allGrades as group}
+                            {#if group.assignments.length}
+                                {@const numeric = group.assignments.filter(
+                                    (a) =>
+                                        a.pct && !isNaN(parseFloat(a.pct)),
+                                )}
+                                {@const groupAvg = numeric.length
+                                    ? Math.round(
+                                          numeric.reduce(
+                                              (s, a) =>
+                                                  s + parseFloat(a.pct),
+                                              0,
+                                          ) / numeric.length,
+                                      )
+                                    : null}
+                                <div
+                                    class="flex items-center justify-between gap-3 px-4 md:px-5 py-2.5 bg-stone-900 border-b border-stone-800"
+                                >
+                                    <a
+                                        href="/class/{group.oid}?name={encodeURIComponent(
+                                            group.name,
+                                        )}"
+                                        onclick={() =>
+                                            haptic.trigger("light")}
+                                        class="flex items-center gap-3 min-w-0 group"
+                                    >
+                                        <span
+                                            class="text-[11px] font-mono font-600 text-stone-200 uppercase tracking-wider truncate group-hover:text-stone-50 transition-colors"
+                                            >{group.name}</span
+                                        >
+                                        <span
+                                            class="hidden md:inline text-[10px] font-mono text-stone-600 uppercase shrink-0"
+                                            >{group.term}</span
+                                        >
+                                    </a>
+                                    <span
+                                        class="flex items-center gap-2 shrink-0"
+                                    >
+                                        {#if groupAvg !== null}
+                                            <span
+                                                class="text-[11px] font-mono {gradeColor(
+                                                    String(groupAvg),
+                                                )}"
+                                                >avg {groupAvg}%</span
+                                            >
+                                        {/if}
+                                        {#if group.grade}
+                                            <span
+                                                class="px-2 py-0.5 font-mono text-xs font-600 {gradeColor(
+                                                    group.grade,
+                                                )} {gradeBg(
+                                                    group.grade,
+                                                )} border {gradeBorder(
+                                                    group.grade,
+                                                )}"
+                                                >{group.grade}</span
+                                            >
+                                        {/if}
+                                    </span>
+                                </div>
+                                {#each group.assignments as a}
+                                    <div
+                                        class="grid grid-cols-[1fr_auto] md:grid-cols-[1fr_100px_110px_70px] gap-x-4 px-4 md:px-5 py-2.5 border-b border-stone-800/40 hover:bg-stone-900/40 transition-colors duration-100"
+                                    >
+                                        <span class="min-w-0">
+                                            <span
+                                                class="block text-sm text-stone-200 font-500 truncate"
+                                                title={a.name}>{a.name}</span
+                                            >
+                                            {#if a.feedback}
+                                                <span
+                                                    class="block text-xs text-stone-500 truncate mt-0.5"
+                                                    title={a.feedback}
+                                                    >{a.feedback}</span
+                                                >
+                                            {/if}
+                                            <span
+                                                class="md:hidden block text-[11px] font-mono text-stone-500 mt-0.5"
+                                            >
+                                                {#if a.due}{a.due}{/if}
+                                                {#if a.due && a.score}
+                                                    <span
+                                                        class="text-stone-700"
+                                                        >·</span
+                                                    >
+                                                {/if}
+                                                {#if a.score}{a.score}{/if}
+                                            </span>
+                                        </span>
+                                        <span
+                                            class="hidden md:block text-xs font-mono text-stone-500 self-center"
+                                            >{a.due || "--"}</span
+                                        >
+                                        <span
+                                            class="hidden md:block text-right text-xs font-mono text-stone-400 self-center"
+                                            >{a.score || "--"}</span
+                                        >
+                                        <span
+                                            class="text-right self-center"
+                                        >
+                                            {#if a.pct}
+                                                <span
+                                                    class="inline-block whitespace-nowrap px-2 py-0.5 font-mono text-xs font-600 {gradeColor(
+                                                        a.pct,
+                                                    )} {gradeBg(
+                                                        a.pct,
+                                                    )} border {gradeBorder(
+                                                        a.pct,
+                                                    )}"
+                                                    >{a.pct}{isNaN(
+                                                        parseFloat(a.pct),
+                                                    )
+                                                        ? ""
+                                                        : "%"}</span
+                                                >
+                                            {:else}
+                                                <span
+                                                    class="font-mono text-stone-700 text-xs"
+                                                    >--</span
+                                                >
+                                            {/if}
+                                        </span>
+                                    </div>
+                                {/each}
+                            {/if}
+                        {/each}
+                    </div>
+                {:else if allGrades}
+                    <div class="border border-stone-800 px-4 md:px-5 py-8 text-center">
+                        <p class="text-stone-600 font-mono text-sm">
+                            No grades posted yet
+                        </p>
+                    </div>
+                {/if}
+            </section>
 
             <!-- Classes -->
             <section class="py-6">
