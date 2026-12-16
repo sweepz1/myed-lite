@@ -1118,9 +1118,15 @@
                             Your overview
                         </h1>
                         <p class="text-stone-500 text-sm">
-                            {classes.length} class{classes.length !== 1
-                                ? "es"
-                                : ""} this term
+                            {#if classes.length}
+                                {classes.length} class{classes.length !== 1
+                                    ? "es"
+                                    : ""} this term
+                            {:else if classesError}
+                                Couldn't load classes from MyEd
+                            {:else}
+                                Loading classes…
+                            {/if}
                             {#if avgGrade !== null}
                                 <span class="text-stone-700 mx-1">·</span>
                                 <span class={gradeColor(String(avgGrade))}>
