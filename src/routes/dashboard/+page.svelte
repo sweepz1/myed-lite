@@ -635,7 +635,7 @@
             }
         }
 
-        loadFamily();
+        await loadFamily();
         await loadClasses();
     });
 
@@ -646,9 +646,6 @@
     let classesError = $state(false);
     async function loadClasses() {
         const gen = dataGen;
-        // Grades pull starts immediately, in parallel with classes;
-        // the server queue still serializes MyEd access safely.
-        loadGrades();
         // Instant render from device cache; MyEd can take 10s+ on a bad
         // night and the skeleton shouldn't be the whole experience.
         if (!classes.length) {
@@ -689,6 +686,9 @@
         } finally {
             if (gen === dataGen) loading = false;
         }
+        // Grades last: it's ~25 MyEd requests and the server queue is
+        // serial, so starting it first starved everything else.
+        if (gen === dataGen && !signedOut) loadGrades();
     }
 
     let tabRequestSeq = 0;
