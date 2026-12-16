@@ -106,7 +106,6 @@
         };
         if (expanding) {
             seenGroups = { ...seenGroups, [group.oid]: true };
-            loadGroupDetail(group);
         }
         haptic.trigger("selection");
         try {
@@ -163,7 +162,6 @@
     let allGrades = $state<GradeGroup[] | null>(null);
     let gradesLoading = $state(false);
     let gradesError = $state(false);
-    let detailLoading = $state<Record<string, boolean>>({});
 
     // Instant cache: last-loaded grades render immediately, then refresh
     // in the background. Cleared on sign out.
@@ -205,94 +203,18 @@
         gradesLoading = true;
         gradesError = false;
         try {
-            const res = await fetchTimeout("/api/grades");
+            // Old system: one request, server reads every class.
+            // It can take a while on MyEd's slow nights, hence 90s.
+            const res = await fetchTimeout("/api/grades", 90000);
             if (!res.ok) throw new Error("grades failed");
-            const summary: GradeGroup[] = await res.json();
-            if (!summary.length) throw new Error("empty grades summary");
-            // Keep any class detail already loaded (this visit or cached);
-            // the summary only refreshes the headline grades.
-            const summaryOids = new Set(summary.map((g) => g.oid));
-            const overlaps = (allGrades ?? []).some((g) =>
-                summaryOids.has(g.oid),
-            );
-            const previous = new Map(
-                (overlaps ? (allGrades ?? []) : []).map((g) => [g.oid, g]),
-            );
-            allGrades = summary.map((g) => {
-                const old = previous.get(g.oid);
-                return old?.loaded
-                    ? {
-                          ...g,
-                          assignments: old.assignments,
-                          termMarks: old.termMarks,
-                          lastPostedGrade: old.lastPostedGrade,
-                          finalGrade: g.finalGrade ?? old.finalGrade,
-                          loaded: true,
-                      }
-                    : g;
-            });
+            const groups: GradeGroup[] = await res.json();
+            if (!groups.length) throw new Error("empty grades");
+            allGrades = groups;
             cacheGrades();
-            void prefetchDetails();
         } catch {
             if (!allGrades) gradesError = true;
         } finally {
             gradesLoading = false;
-        }
-    }
-
-    // Background fill-in (after the fast summary renders): quietly load
-    // each class one at a time, unseen first, so headline Last posted /
-    // Final badges appear, the blue dot only shows where there are
-    // actual graded assignments, and expanding is instant.
-    let prefetching = false;
-    async function prefetchDetails() {
-        if (prefetching) return;
-        prefetching = true;
-        try {
-            await new Promise((r) => setTimeout(r, 800));
-            const queue = [...(allGrades ?? [])].sort(
-                (a, b) =>
-                    Number(!!seenGroups[a.oid]) -
-                    Number(!!seenGroups[b.oid]),
-            );
-            for (const group of queue) {
-                await loadGroupDetail(group, true);
-            }
-        } finally {
-            prefetching = false;
-        }
-    }
-
-    // Lazy per-class detail: only fetched when a group is un-minimized.
-    async function loadGroupDetail(group: GradeGroup, force = false) {
-        if ((!force && group.loaded) || detailLoading[group.oid]) return;
-        detailLoading = { ...detailLoading, [group.oid]: true };
-        try {
-            const res = await fetchTimeout(`/api/grades/${group.oid}`);
-            if (!res.ok) throw new Error("detail failed");
-            const detail = await res.json();
-            allGrades = (allGrades ?? []).map((g) =>
-                g.oid === group.oid
-                    ? {
-                          ...g,
-                          assignments: detail.assignments,
-                          termMarks: detail.termMarks,
-                          lastPostedGrade: detail.lastPostedGrade,
-                          finalGrade: detail.finalGrade ?? g.finalGrade,
-                          loaded: true,
-                          detailError: false,
-                      }
-                    : g,
-            );
-            cacheGrades();
-        } catch {
-            allGrades = (allGrades ?? []).map((g) =>
-                g.oid === group.oid && !g.loaded
-                    ? { ...g, detailError: true }
-                    : g,
-            );
-        } finally {
-            detailLoading = { ...detailLoading, [group.oid]: false };
         }
     }
     let tab = $state<Tab>("home");
@@ -1413,27 +1335,19 @@
                                     </span>
                                 </div>
                                 {#if !isCollapsed(group)}
-                                {#if detailLoading[group.oid] && !group.loaded}
-                                    <div class="px-4 md:px-5 py-3.5 border-b border-stone-800/40">
-                                        <div class="h-3 w-1/2 bg-stone-900 skeleton"></div>
-                                        <p class="mt-2 text-[11px] font-mono text-stone-600">
-                                            Loading {group.name} grades…
-                                        </p>
-                                    </div>
-                                {:else if group.detailError && !group.loaded}
+                                {#if group.error}
                                     <div class="px-4 md:px-5 py-3.5 border-b border-stone-800/40 flex items-center justify-between gap-4">
                                         <p class="text-sm text-stone-500">
                                             Couldn't load this class.
                                         </p>
                                         <button
-                                            onclick={() =>
-                                                loadGroupDetail(group)}
+                                            onclick={loadGrades}
                                             class="shrink-0 text-[11px] font-mono uppercase tracking-wider text-amber-accent hover:text-stone-100 transition-colors cursor-pointer"
                                         >
                                             Retry
                                         </button>
                                     </div>
-                                {:else if group.loaded && !group.assignments.length && !group.termMarks.length}
+                                {:else if !group.assignments.length && !group.termMarks.length}
                                     <div class="px-4 md:px-5 py-3.5 border-b border-stone-800/40">
                                         <p class="text-sm text-stone-600 font-mono">
                                             No grades posted yet
