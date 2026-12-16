@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { dev } from '$app/environment';
-import { login, InvalidCredentialsError, detectRole } from '$lib/server/myed';
+import { login, InvalidCredentialsError, detectRole, hasFamilyTab } from '$lib/server/myed';
 import { encryptCreds } from '$lib/server/creds';
 import type { RequestHandler } from './$types';
 
@@ -87,7 +87,12 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 	// Parent login IDs aren't student numbers; remember the role so the
 	// dashboard can show the parent interface with a child switcher.
 	cookies.delete('myed_child', { path: '/' });
-		cookies.set('myed_role', detectRole(username), {
+	// ID shape is a hint; a Family tab on the home page is proof.
+	const role =
+		detectRole(username) === 'parent' || (await hasFamilyTab(session))
+			? 'parent'
+			: 'student';
+		cookies.set('myed_role', role, {
 		...COOKIE_OPTS,
 		maxAge: 60 * 60 * 24 * 7,
 	});
@@ -106,5 +111,5 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 		cookies.delete('myed_creds', { path: '/' });
 	}
 
-	return json({ ok: true, role: detectRole(username) });
+	return json({ ok: true, role });
 };

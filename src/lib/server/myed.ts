@@ -1025,9 +1025,79 @@ function parseChildren(html: string, allowCheckboxRows: boolean): FamilyChild[] 
 	return [...byOid.values()];
 }
 
+/** Family-tab URLs discovered from the home page nav, cached per session. */
+async function discoverFamilyUrls(session: MyEdSession): Promise<string[]> {
+	const r = await aspFetch(`${BASE_URL}/home.do`, {
+		headers: { cookie: session.cookies },
+		redirect: 'follow',
+	});
+	const html = await r.text();
+	if (html.includes('Not Logged On')) throw new Error('Session expired');
+	session.cookies = extractCookies(r, session.cookies);
+	const $ = cheerio.load(html);
+	const urls = new Set<string>();
+	$('a[href*="navkey="]').each((_, a) => {
+		const href = $(a).attr('href') ?? '';
+		if (/navkey=family/i.test(href)) urls.add(aspenUrl(href));
+	});
+	// onclick navigation carries navkeys too
+	for (const m of html.matchAll(/['"]([^'"]*navkey=family[^'"]*)['"]/gi)) {
+		urls.add(aspenUrl(m[1]));
+	}
+	return [...urls];
+}
+
+/** True when the account has a Family tab (parent), whatever the ID shape. */
+export async function hasFamilyTab(session: MyEdSession): Promise<boolean> {
+	try {
+		return (await discoverFamilyUrls(session)).length > 0;
+	} catch {
+		return false;
+	}
+}
+
 export async function getFamilyChildren(
 	session: MyEdSession
 ): Promise<FamilyChild[]> {
+	// 1) Follow the actual Family tab links MyEd gives this account.
+	try {
+		for (const url of await discoverFamilyUrls(session)) {
+			try {
+				const r = await aspFetch(url, {
+					headers: { cookie: session.cookies },
+					redirect: 'follow',
+				});
+				const html = await r.text();
+				if (html.includes('Not Logged On')) throw new Error('Session expired');
+				session.cookies = extractCookies(r, session.cookies);
+				const children = parseChildren(html, true);
+				if (children.length) return children;
+				// Family landing may link deeper to the student list.
+				const $ = cheerio.load(html);
+				const deeper = new Set<string>();
+				$('a[href*="navkey="]').each((_, a) => {
+					const href = $(a).attr('href') ?? '';
+					if (/navkey=family/i.test(href)) deeper.add(aspenUrl(href));
+				});
+				for (const deep of deeper) {
+					if (deep === url) continue;
+					const r2 = await aspFetch(deep, {
+						headers: { cookie: session.cookies },
+						redirect: 'follow',
+					});
+					const html2 = await r2.text();
+					session.cookies = extractCookies(r2, session.cookies);
+					const found = parseChildren(html2, true);
+					if (found.length) return found;
+				}
+			} catch (e) {
+				if (e instanceof Error && e.message === 'Session expired') throw e;
+			}
+		}
+	} catch (e) {
+		if (e instanceof Error && e.message === 'Session expired') throw e;
+	}
+	// 2) Fallback: known candidate URLs.
 	let best: FamilyChild[] = [];
 	for (const [index, path] of FAMILY_LIST_URLS.entries()) {
 		try {
@@ -1052,9 +1122,13 @@ export async function selectFamilyChild(
 	oid: string
 ): Promise<void> {
 	// 1) Mimic the Family tab: check the child's box and submit.
-	for (const path of FAMILY_LIST_URLS.slice(0, 4)) {
+	const listUrls = [
+		...(await discoverFamilyUrls(session).catch(() => [] as string[])),
+		...FAMILY_LIST_URLS.slice(0, 4).map((path) => `${BASE_URL}${path}`),
+	];
+	for (const listUrl of listUrls) {
 		try {
-			const r = await aspFetch(`${BASE_URL}${path}`, {
+			const r = await aspFetch(listUrl, {
 				headers: { cookie: session.cookies },
 				redirect: 'follow',
 			});
