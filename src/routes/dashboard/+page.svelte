@@ -109,6 +109,11 @@
             : terms[terms.length - 1];
     }
 
+    // MyEd calls them trimesters; we call them terms.
+    function termLabel(term: string): string {
+        return term.replace(/trimester/i, "Term");
+    }
+
     function setSelectedTerm(term: string) {
         selectedTerm = term;
         haptic.trigger("selection");
@@ -160,7 +165,7 @@
                 (m) => m.category.trim().toLowerCase() === "last posted grade",
             );
             return {
-                label: term,
+                label: termLabel(term),
                 value: cleanGrade(row?.terms[term]) ?? "--",
             };
         }
@@ -1383,10 +1388,10 @@
                                 value={activeTerm() ?? ""}
                                 onchange={(e) =>
                                     setSelectedTerm(e.currentTarget.value)}
-                                class="appearance-none bg-stone-900 border border-stone-700 text-stone-100 text-base sm:text-[12px] font-mono uppercase tracking-wider pl-3 pr-9 py-2.5 cursor-pointer hover:border-stone-500 transition-colors"
+                                class="appearance-none bg-stone-900 border border-stone-700 text-stone-100 text-[11px] font-mono uppercase tracking-wider pl-2.5 pr-8 py-1.5 cursor-pointer hover:border-stone-500 transition-colors"
                             >
                                 {#each availableTerms() as term}
-                                    <option value={term}>{term}</option>
+                                    <option value={term}>{termLabel(term)}</option>
                                 {/each}
                             </select>
                             <svg
