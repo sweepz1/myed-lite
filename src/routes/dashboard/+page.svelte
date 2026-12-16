@@ -198,7 +198,17 @@
         }
     }
 
-    async function loadGrades() {
+    let gradesInFlight: Promise<void> | null = null;
+    function loadGrades(): Promise<void> {
+        // One pull at a time: a second call while one is running used to
+        // queue a whole second 25-request pull behind the first.
+        if (gradesInFlight) return gradesInFlight;
+        gradesInFlight = doLoadGrades().finally(() => {
+            gradesInFlight = null;
+        });
+        return gradesInFlight;
+    }
+    async function doLoadGrades() {
         if (!allGrades) allGrades = readCachedGrades();
         gradesLoading = true;
         gradesError = false;
@@ -493,6 +503,9 @@
 
     let classesError = $state(false);
     async function loadClasses() {
+        // Grades pull starts immediately, in parallel with classes;
+        // the server queue still serializes MyEd access safely.
+        loadGrades();
         // Instant render from device cache; MyEd can take 10s+ on a bad
         // night and the skeleton shouldn't be the whole experience.
         if (!classes.length) {
@@ -503,7 +516,6 @@
                 if (Array.isArray(cached) && cached.length) {
                     classes = cached;
                     loading = false;
-                    loadGrades();
                 }
             } catch {}
         }
@@ -524,9 +536,6 @@
             try {
                 localStorage.setItem("classes_cache", JSON.stringify(data));
             } catch {}
-            // All grades loads in the background so Overview isn't blocked
-            // on reading every class from MyEd.
-            loadGrades();
         } catch {
             if (!classes.length) classesError = true;
         } finally {
@@ -540,45 +549,47 @@
         const seq = ++tabRequestSeq;
         haptic.trigger("selection");
 
-        const update = () => { tab = t; };
-        if (document.startViewTransition) {
-            document.startViewTransition(update);
-        } else {
-            update();
-        }
-
-        tabLoading = true;
+        tab = t;
+        // Only skeleton when this tab actually has nothing to show yet.
+        tabLoading =
+            (t === "info" && !Object.keys(studentInfo).length) ||
+            (t === "groups" && !groups.length) ||
+            (t === "calendar" && !calendarData) ||
+            (t === "transcript" && transcript === null && graduation === null) ||
+            (t === "attendance" && attendance === null) ||
+            (t === "reports" && reports === null) ||
+            (t === "locker" && !locker.length);
         try {
             if (t === "info" && !Object.keys(studentInfo).length) {
-                const res = await fetch("/api/student");
+                const res = await fetchTimeout("/api/student");
                 if (res.ok) studentInfo = await res.json();
             } else if (t === "groups" && !groups.length) {
-                const res = await fetch("/api/groups");
+                const res = await fetchTimeout("/api/groups");
                 if (res.ok) groups = await res.json();
             } else if (t === "calendar" && !calendarData) {
-                const res = await fetch("/api/calendar");
+                const res = await fetchTimeout("/api/calendar");
                 if (res.ok) calendarData = await res.json();
             } else if (t === "transcript") {
                 const fetches: Promise<void>[] = [];
                 if (transcript === null) {
-                    fetches.push(fetch("/api/transcript").then(async (res) => {
+                    fetches.push(fetchTimeout("/api/transcript").then(async (res) => {
                         if (res.ok) transcript = await res.json();
                     }));
                 }
                 if (graduation === null) {
-                    fetches.push(fetch("/api/graduation").then(async (res) => {
+                    fetches.push(fetchTimeout("/api/graduation").then(async (res) => {
                         if (res.ok) graduation = await res.json();
                     }));
                 }
                 await Promise.all(fetches);
             } else if (t === "attendance" && attendance === null) {
-                const res = await fetch("/api/attendance");
+                const res = await fetchTimeout("/api/attendance");
                 if (res.ok) attendance = await res.json();
             } else if (t === "reports" && reports === null) {
-                const res = await fetch("/api/reports");
+                const res = await fetchTimeout("/api/reports");
                 if (res.ok) reports = await res.json();
             } else if (t === "locker" && !locker.length) {
-                const res = await fetch("/api/locker");
+                const res = await fetchTimeout("/api/locker");
                 if (res.ok) locker = await res.json();
             }
         } finally {
@@ -600,13 +611,13 @@
         return null;
     }
     function gradeNum(grade: string): number {
-        const num = gradeNum(grade);
+        const num = parseFloat(grade);
         return isNaN(num) ? (proficiencyTier(grade) ?? NaN) : num;
     }
 
     function gradeColor(grade: string | null): string {
         if (!grade) return "text-stone-600";
-        const num = gradeNum(grade);
+        const num = parseFloat(grade);
         if (isNaN(num)) return "text-amber-accent";
         if (num >= 86) return "text-sage";
         if (num >= 73) return "text-amber-accent";
@@ -616,7 +627,7 @@
 
     function gradeBg(grade: string | null): string {
         if (!grade) return "bg-stone-800/30";
-        const num = gradeNum(grade);
+        const num = parseFloat(grade);
         if (isNaN(num)) return "bg-amber-accent/5";
         if (num >= 86) return "bg-sage/5";
         if (num >= 73) return "bg-amber-accent/5";
@@ -626,7 +637,7 @@
 
     function gradeBorder(grade: string | null): string {
         if (!grade) return "border-stone-800";
-        const num = gradeNum(grade);
+        const num = parseFloat(grade);
         if (isNaN(num)) return "border-amber-accent/20";
         if (num >= 86) return "border-sage/20";
         if (num >= 73) return "border-amber-accent/20";

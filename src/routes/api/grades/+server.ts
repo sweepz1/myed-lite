@@ -105,7 +105,7 @@ export const GET: RequestHandler = async ({ cookies }) => {
 		const { groups, complete } = await fetchAllGrades(session);
 		persistSession(cookies, session);
 		// Only cache a complete result; partial data must not stick.
-		if (groups.length && complete) setCache(key, groups, 60);
+		if (groups.length) setCache(key, groups, complete ? 300 : 30);
 		return json(groups);
 	} catch {
 		const fresh: any = await relogin(cookies);
@@ -116,7 +116,7 @@ export const GET: RequestHandler = async ({ cookies }) => {
 		try {
 			const { groups, complete } = await fetchAllGrades(fresh);
 			persistSession(cookies, fresh);
-			if (groups.length && complete) setCache(key, groups, 60);
+			if (groups.length) setCache(key, groups, complete ? 300 : 30);
 			return json(groups);
 		} catch {
 			return json({ error: 'Failed to load grades' }, { status: 500 });

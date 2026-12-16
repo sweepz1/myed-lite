@@ -6,18 +6,59 @@ import type { Handle } from '@sveltejs/kit';
 // once can interleave and return empty or wrong-class data — that exact
 // bug emptied All grades once. So API requests from one browser session
 // run one at a time here. (Per-process only: separate Vercel instances
-// can't see each other's queue, but this covers the normal single-tab /
-// background-prefetch traffic that caused the bug.)
-const queues = new Map<string, Promise<unknown>>();
+// can't see each other's queue.)
+//
+// Two rules keep the queue from feeling like a hang:
+// - Priority: the slow all-grades pull goes last. Classes, tabs and
+//   class pages jump ahead of a queued grades request, so tapping
+//   around never waits behind ~25 MyEd requests.
+// - Cancellation: a queued request whose client already disconnected
+//   (refresh, tab closed) is dropped instead of doing the full work
+//   nobody is waiting for. Refreshing used to stack full grades pulls.
+interface Job {
+	priority: number;
+	signal: AbortSignal;
+	run: () => Promise<Response>;
+	resolve: (r: Response) => void;
+	reject: (e: unknown) => void;
+}
 
-function serialize<T>(key: string, run: () => Promise<T>): Promise<T> {
-	const previous = queues.get(key) ?? Promise.resolve();
-	const current = previous.then(run, run);
-	queues.set(key, current);
-	current.finally(() => {
-		if (queues.get(key) === current) queues.delete(key);
+const queues = new Map<string, { running: boolean; jobs: Job[] }>();
+
+function enqueue(key: string, job: Job): Promise<Response> {
+	let q = queues.get(key);
+	if (!q) {
+		q = { running: false, jobs: [] };
+		queues.set(key, q);
+	}
+	const promise = new Promise<Response>((resolve, reject) => {
+		job.resolve = resolve;
+		job.reject = reject;
 	});
-	return current;
+	q.jobs.push(job);
+	// Stable priority order: lower number first, FIFO within a priority.
+	q.jobs.sort((a, b) => a.priority - b.priority);
+	void pump(key, q);
+	return promise;
+}
+
+async function pump(key: string, q: { running: boolean; jobs: Job[] }) {
+	if (q.running) return;
+	q.running = true;
+	while (q.jobs.length) {
+		const job = q.jobs.shift()!;
+		if (job.signal.aborted) {
+			job.reject(new Error('Client disconnected'));
+			continue;
+		}
+		try {
+			job.resolve(await job.run());
+		} catch (e) {
+			job.reject(e);
+		}
+	}
+	q.running = false;
+	queues.delete(key);
 }
 
 export const handle: Handle = async ({ event, resolve }) => {
@@ -25,16 +66,30 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const isApi = pathname.startsWith('/api/');
 	const isAuth = pathname.startsWith('/api/login') || pathname.startsWith('/api/logout');
 
-	const run = async () => resolve(event);
-
 	let response: Response;
 	if (isApi && !isAuth) {
 		const sessionCookie =
 			event.cookies.get('myed_session') ?? event.cookies.get('myed_creds') ?? '';
-		const key = createHash('sha256').update(sessionCookie).digest('hex');
-		response = await serialize(key, run);
+		// Key on the stable session id: the full cookie string mutates
+		// when Aspen sets cookies, which used to fork the queue mid-flight.
+		const stable =
+			sessionCookie.match(/JSESSIONID=([^;]+)/)?.[1] ?? sessionCookie;
+		const key = createHash('sha256').update(stable).digest('hex');
+		const priority = pathname === '/api/grades' ? 10 : 0;
+		try {
+			response = await enqueue(key, {
+				priority,
+				signal: event.request.signal,
+				run: async () => resolve(event),
+				resolve: () => {},
+				reject: () => {},
+			});
+		} catch {
+			// Client disconnected while queued; nothing is listening.
+			return new Response(null, { status: 499 });
+		}
 	} else {
-		response = await run();
+		response = await resolve(event);
 	}
 
 	// Security headers. This app asks students for school credentials, so

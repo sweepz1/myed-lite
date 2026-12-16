@@ -2,9 +2,17 @@ import { createHash } from 'crypto';
 
 const cache = new Map<string, { data: unknown; expires: number }>();
 
-/** Hash the full session cookie string into a safe, unique cache key. */
+/**
+ * Cache key from the stable part of the session. The full cookie string
+ * mutates whenever Aspen sets a cookie (e.g. selectClass), which used to
+ * change the key after every grades load so the cache never hit.
+ */
 export function sessionKey(prefix: string, sessionCookies: string, ...parts: string[]): string {
-	const hash = createHash('sha256').update(sessionCookies).digest('hex').slice(0, 16);
+	const jsession = sessionCookies.match(/JSESSIONID=([^;]+)/)?.[1];
+	const hash = createHash('sha256')
+		.update(jsession ?? sessionCookies)
+		.digest('hex')
+		.slice(0, 16);
 	return [prefix, hash, ...parts].join(':');
 }
 
