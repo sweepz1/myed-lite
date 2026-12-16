@@ -486,9 +486,7 @@
             || (navigator as any).standalone === true;
         let dismissed: string | null = null;
         try { dismissed = localStorage.getItem("pwa_dismissed"); } catch {}
-        const dismissedRecently = dismissed && Date.now() - parseInt(dismissed) < 7 * 24 * 60 * 60 * 1000;
-
-        if (!isStandalone && !dismissedRecently) {
+        if (!isStandalone && !dismissed) {
             // iOS detection
             const ua = navigator.userAgent;
             isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -724,15 +722,15 @@
                     <span class="text-stone-400">Install as app for instant access</span>
                     <button
                         onclick={installPwa}
-                        class="text-amber-accent hover:text-amber-accent/80 transition-colors cursor-pointer underline underline-offset-2"
+                        class="text-amber-accent hover:text-amber-accent/80 transition-colors cursor-pointer underline underline-offset-2 py-2.5 -my-2.5 px-1"
                     >Install</button>
                 {/if}
                 <button
                     onclick={dismissInstall}
-                    class="text-stone-600 hover:text-stone-400 transition-colors cursor-pointer ml-1"
-                    aria-label="Dismiss"
+                    class="text-stone-500 hover:text-stone-200 transition-colors cursor-pointer ml-1 p-2.5 -my-2.5"
+                    aria-label="Dismiss install banner"
                 >
-                    <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                 </button>
             </div>
         </div>
