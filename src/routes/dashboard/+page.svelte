@@ -808,22 +808,26 @@
                     >Parent view</span
                 >
                 {#if familyChildren.length}
-                    {#each familyChildren as child}
-                        <button
-                            onclick={() => switchChild(child)}
-                            class="px-3 py-2 text-sm border transition-colors cursor-pointer {selectedChildOid ===
-                            child.oid
-                                ? 'border-amber-accent text-stone-100 bg-amber-accent/10'
-                                : 'border-stone-800 text-stone-400 hover:text-stone-100'}"
-                        >
-                            {child.name}
-                            {#if child.detail}
-                                <span class="text-[11px] font-mono text-stone-500 ml-1"
-                                    >{child.detail}</span
-                                >
-                            {/if}
-                        </button>
-                    {/each}
+                    <!-- Kid switcher: same tab style as the old grade toggle -->
+                    <div
+                        class="flex items-center gap-5"
+                        role="tablist"
+                        aria-label="Child"
+                    >
+                        {#each familyChildren as child}
+                            <button
+                                role="tab"
+                                aria-selected={selectedChildOid === child.oid}
+                                onclick={() => switchChild(child)}
+                                class="py-2 px-1 text-[12px] font-mono uppercase tracking-wider border-b-2 transition-colors duration-150 cursor-pointer {selectedChildOid ===
+                                child.oid
+                                    ? 'text-stone-50 font-600 border-amber-accent'
+                                    : 'text-stone-500 border-transparent hover:text-stone-300'}"
+                            >
+                                {child.name}
+                            </button>
+                        {/each}
+                    </div>
                 {:else}
                     <span class="text-sm text-stone-400"
                         >Showing your child's classes, grades, attendance and
