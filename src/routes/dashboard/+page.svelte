@@ -1281,7 +1281,7 @@
                     <h2
                         class="text-[11px] font-mono font-500 text-stone-400 uppercase tracking-wider"
                     >
-                        All grades
+                        All classes
                         {#if allGrades}
                             <span class="text-stone-600 normal-case tracking-normal">
                                 · {allGrades.length} classes

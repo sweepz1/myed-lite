@@ -967,11 +967,58 @@ const FAMILY_LIST_URLS = [
 	'/studentList.do?navkey=family.list',
 	'/portalFamilyStudentList.do?navkey=family.student.list',
 	'/familyStudentList.do?navkey=family.student.list',
+	// Home and Academics pages carry a student selector for parents
+	// with more than one child; parse those too.
+	'/home.do',
+	'/portalClassList.do?navkey=academics.classes.list',
 ];
+
+function parseChildren(html: string): FamilyChild[] {
+	const $ = cheerio.load(html);
+	const byOid = new Map<string, FamilyChild>();
+	const add = (oid: string, name: string, detail = '') => {
+		name = name.replace(/\s+/g, ' ').trim();
+		if (!oid || !name || name.length > 60) return;
+		if (!byOid.has(oid)) byOid.set(oid, { oid, name, detail });
+	};
+	// Checkbox rows (Family tab list)
+	$('tr').each((_, row) => {
+		const oid =
+			$(row)
+				.find('input[type="checkbox"][name="selectedOids"]')
+				.attr('value') ?? '';
+		if (!oid) return;
+		const cells = $(row)
+			.find('td')
+			.map((__, cell) => $(cell).text().trim())
+			.get()
+			.filter(Boolean);
+		if (cells.length) add(oid, cells[0], cells.slice(1, 3).join(' · '));
+	});
+	// Student selector dropdowns
+	$('select').each((_, sel) => {
+		const name = ($(sel).attr('name') ?? '') + ($(sel).attr('id') ?? '');
+		if (!/student/i.test(name)) return;
+		$(sel)
+			.find('option')
+			.each((__, opt) => {
+				add($(opt).attr('value') ?? '', $(opt).text());
+			});
+	});
+	// Links carrying a student oid
+	$('a[href*="oid="]').each((_, a) => {
+		const href = $(a).attr('href') ?? '';
+		if (!/student|family/i.test(href)) return;
+		const oid = href.match(/oid=([A-Za-z0-9]+)/)?.[1] ?? '';
+		add(oid, $(a).text());
+	});
+	return [...byOid.values()];
+}
 
 export async function getFamilyChildren(
 	session: MyEdSession
 ): Promise<FamilyChild[]> {
+	let best: FamilyChild[] = [];
 	for (const path of FAMILY_LIST_URLS) {
 		try {
 			const r = await aspFetch(`${BASE_URL}${path}`, {
@@ -980,39 +1027,61 @@ export async function getFamilyChildren(
 			});
 			const html = await r.text();
 			if (html.includes('Not Logged On')) throw new Error('Session expired');
-			const $ = cheerio.load(html);
-			const children: FamilyChild[] = [];
-			$('tr').each((_, row) => {
-				const checkbox = $(row).find(
-					'input[type="checkbox"][name="selectedOids"]'
-				);
-				const oid = checkbox.attr('value') ?? '';
-				if (!oid) return;
-				const cells = $(row)
-					.find('td')
-					.map((__, cell) => $(cell).text().trim())
-					.get()
-					.filter(Boolean);
-				if (!cells.length) return;
-				children.push({
-					oid,
-					name: cells[0],
-					detail: cells.slice(1, 3).join(' · '),
-				});
-			});
-			if (children.length) return children;
+			const children = parseChildren(html);
+			if (children.length > best.length) best = children;
+			if (best.length >= 2) return best;
 		} catch (e) {
 			if (e instanceof Error && e.message === 'Session expired') throw e;
 		}
 	}
-	return [];
+	return best;
 }
 
 export async function selectFamilyChild(
 	session: MyEdSession,
 	oid: string
 ): Promise<void> {
-	// Opening the child's detail record sets Aspen's student context.
+	// 1) Mimic the Family tab: check the child's box and submit.
+	for (const path of FAMILY_LIST_URLS.slice(0, 4)) {
+		try {
+			const r = await aspFetch(`${BASE_URL}${path}`, {
+				headers: { cookie: session.cookies },
+				redirect: 'follow',
+			});
+			const html = await r.text();
+			if (html.includes('Not Logged On')) throw new Error('Session expired');
+			if (!html.includes(oid)) continue;
+			const $ = cheerio.load(html);
+			const form = $('form').filter((_, f) =>
+				$(f).html()?.includes('selectedOids') ?? false
+			).first();
+			const action = form.attr('action');
+			if (!action) continue;
+			const body = new URLSearchParams();
+			form.find('input[type="hidden"]').each((_, el) => {
+				const name = $(el).attr('name');
+				if (name) body.set(name, $(el).attr('value') ?? '');
+			});
+			body.set('selectedOids', oid);
+			const postUrl = action.startsWith('http')
+				? action
+				: `${BASE_URL}/${action.replace(/^\//, '')}`;
+			if (!isMyEdUrl(postUrl)) continue;
+			await aspFetch(postUrl, {
+				method: 'POST',
+				headers: {
+					cookie: session.cookies,
+					'content-type': 'application/x-www-form-urlencoded',
+				},
+				body: body.toString(),
+				redirect: 'follow',
+			});
+			break;
+		} catch (e) {
+			if (e instanceof Error && e.message === 'Session expired') throw e;
+		}
+	}
+	// 2) Opening the child's detail record sets Aspen's student context.
 	const candidates = [
 		`/portalStudentDetail.do?navkey=family.student.detail&oid=${encodeURIComponent(oid)}`,
 		`/studentDetail.do?navkey=family.student.detail&oid=${encodeURIComponent(oid)}`,
