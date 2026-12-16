@@ -2321,7 +2321,7 @@
                             </button>
                         {/each}
                     </div>
-                {:else}
+                {:else if !tabError}
                     <div class="py-24 text-center">
                         <p class="text-stone-600 font-mono text-sm">
                             No published reports
