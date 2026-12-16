@@ -111,7 +111,7 @@
 
     // MyEd calls them trimesters; we call them terms.
     function termLabel(term: string): string {
-        return term.replace(/trimester/i, "Term");
+        return term.replace(/^(trimester|tri)\b/i, "Term");
     }
 
     function setSelectedTerm(term: string) {
