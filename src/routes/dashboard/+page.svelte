@@ -347,6 +347,45 @@
         oid: string;
     }
     let reports = $state<Report[] | null>(null);
+    // Parent mode
+    interface FamilyChild { oid: string; name: string; detail: string }
+    let isParent = $state(false);
+    let familyChildren = $state<FamilyChild[]>([]);
+    let selectedChildOid = $state<string | null>(null);
+    async function loadFamily() {
+        try {
+            const res = await fetchTimeout("/api/family");
+            if (!res.ok) return;
+            const data = await res.json();
+            isParent = data.role === "parent";
+            familyChildren = data.children ?? [];
+            selectedChildOid = data.selectedOid ?? null;
+        } catch {}
+    }
+    async function switchChild(child: FamilyChild) {
+        if (child.oid === selectedChildOid) return;
+        haptic.trigger("selection");
+        selectedChildOid = child.oid;
+        try {
+            await fetch("/api/family", {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ oid: child.oid }),
+            });
+        } catch {}
+        // Different child = different data; drop caches and reload.
+        try {
+            localStorage.removeItem("all_grades_cache");
+            localStorage.removeItem("classes_cache");
+        } catch {}
+        classes = [];
+        allGrades = null;
+        reports = null;
+        attendance = null;
+        transcript = null;
+        graduation = null;
+        loadClasses();
+    }
     let viewingReport = $state<Report | null>(null);
     let reportUrl = $state<string | null>(null);
     let reportLoading = $state(false);
@@ -540,6 +579,7 @@
             }
         }
 
+        loadFamily();
         await loadClasses();
     });
 
@@ -739,6 +779,42 @@
             </button>
         </div>
     </header>
+
+    {#if isParent}
+        <div class="border-b border-stone-800/80 bg-stone-900/40">
+            <div
+                class="max-w-6xl mx-auto px-4 md:px-6 py-3 flex flex-wrap items-center gap-2"
+            >
+                <span
+                    class="text-[11px] font-mono uppercase tracking-wider text-amber-accent mr-1"
+                    >Parent view</span
+                >
+                {#if familyChildren.length}
+                    {#each familyChildren as child}
+                        <button
+                            onclick={() => switchChild(child)}
+                            class="px-3 py-2 text-sm border transition-colors cursor-pointer {selectedChildOid ===
+                            child.oid
+                                ? 'border-amber-accent text-stone-100 bg-amber-accent/10'
+                                : 'border-stone-800 text-stone-400 hover:text-stone-100'}"
+                        >
+                            {child.name}
+                            {#if child.detail}
+                                <span class="text-[11px] font-mono text-stone-500 ml-1"
+                                    >{child.detail}</span
+                                >
+                            {/if}
+                        </button>
+                    {/each}
+                {:else}
+                    <span class="text-sm text-stone-400"
+                        >Showing your child's classes, grades, attendance and
+                        report cards.</span
+                    >
+                {/if}
+            </div>
+        </div>
+    {/if}
 
     <!-- Offline Banner -->
     {#if offline}

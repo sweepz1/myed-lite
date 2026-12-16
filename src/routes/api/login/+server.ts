@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { dev } from '$app/environment';
-import { login, InvalidCredentialsError } from '$lib/server/myed';
+import { login, InvalidCredentialsError, detectRole } from '$lib/server/myed';
 import { encryptCreds } from '$lib/server/creds';
 import type { RequestHandler } from './$types';
 
@@ -84,6 +84,12 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 		...COOKIE_OPTS,
 		maxAge: 60 * 60,
 	});
+	// Parent login IDs aren't student numbers; remember the role so the
+	// dashboard can show the parent interface with a child switcher.
+	cookies.set('myed_role', detectRole(username), {
+		...COOKIE_OPTS,
+		maxAge: 60 * 60 * 24 * 7,
+	});
 
 	if (remember) {
 		const encryptedCreds = encryptCreds(username.trim(), password);
@@ -99,5 +105,5 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 		cookies.delete('myed_creds', { path: '/' });
 	}
 
-	return json({ ok: true });
+	return json({ ok: true, role: detectRole(username) });
 };

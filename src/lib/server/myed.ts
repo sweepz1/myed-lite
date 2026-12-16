@@ -943,3 +943,91 @@ export async function getLocker(session: MyEdSession): Promise<string[][]> {
 
 	return files;
 }
+
+// --- Parent (Family Portal) mode ---
+// Parent login IDs are not student numbers (e.g. sd41-xxxxxxxx or
+// firstinitiallastname), so role is detected from the login ID shape.
+export function detectRole(username: string): 'parent' | 'student' {
+	return /^\d+$/.test(username.trim()) ? 'student' : 'parent';
+}
+
+export interface FamilyChild {
+	oid: string;
+	name: string;
+	detail: string;
+}
+
+// The Family tab lists the parent's children with a checkbox per child;
+// selecting one sets Aspen's student context for Academics/Reports/etc.
+// Exact list URL varies by Aspen version, so try the known candidates
+// and parse whichever returns student rows. Unverified against a real
+// parent account — first parent login is the test.
+const FAMILY_LIST_URLS = [
+	'/portalStudentList.do?navkey=family.student.list',
+	'/studentList.do?navkey=family.list',
+	'/portalFamilyStudentList.do?navkey=family.student.list',
+	'/familyStudentList.do?navkey=family.student.list',
+];
+
+export async function getFamilyChildren(
+	session: MyEdSession
+): Promise<FamilyChild[]> {
+	for (const path of FAMILY_LIST_URLS) {
+		try {
+			const r = await aspFetch(`${BASE_URL}${path}`, {
+				headers: { cookie: session.cookies },
+				redirect: 'follow',
+			});
+			const html = await r.text();
+			if (html.includes('Not Logged On')) throw new Error('Session expired');
+			const $ = cheerio.load(html);
+			const children: FamilyChild[] = [];
+			$('tr').each((_, row) => {
+				const checkbox = $(row).find(
+					'input[type="checkbox"][name="selectedOids"]'
+				);
+				const oid = checkbox.attr('value') ?? '';
+				if (!oid) return;
+				const cells = $(row)
+					.find('td')
+					.map((__, cell) => $(cell).text().trim())
+					.get()
+					.filter(Boolean);
+				if (!cells.length) return;
+				children.push({
+					oid,
+					name: cells[0],
+					detail: cells.slice(1, 3).join(' · '),
+				});
+			});
+			if (children.length) return children;
+		} catch (e) {
+			if (e instanceof Error && e.message === 'Session expired') throw e;
+		}
+	}
+	return [];
+}
+
+export async function selectFamilyChild(
+	session: MyEdSession,
+	oid: string
+): Promise<void> {
+	// Opening the child's detail record sets Aspen's student context.
+	const candidates = [
+		`/portalStudentDetail.do?navkey=family.student.detail&oid=${encodeURIComponent(oid)}`,
+		`/studentDetail.do?navkey=family.student.detail&oid=${encodeURIComponent(oid)}`,
+	];
+	for (const path of candidates) {
+		try {
+			const r = await aspFetch(`${BASE_URL}${path}`, {
+				headers: { cookie: session.cookies },
+				redirect: 'follow',
+			});
+			const html = await r.text();
+			if (html.includes('Not Logged On')) throw new Error('Session expired');
+			if (r.ok && html.length > 500) return;
+		} catch (e) {
+			if (e instanceof Error && e.message === 'Session expired') throw e;
+		}
+	}
+}

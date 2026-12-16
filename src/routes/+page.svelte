@@ -304,9 +304,8 @@
 						onfocus={() => (focused = 'user')}
 						onblur={() => (focused = null)}
 						class="w-full px-4 py-3 bg-stone-900 border text-stone-100 text-base sm:text-sm placeholder-stone-700 outline-none transition-colors duration-150 {focused === 'user' ? 'border-amber-accent' : 'border-white/10 hover:border-white/25'}"
-						placeholder="Student number"
+						placeholder="Student number or parent login ID"
 						autocomplete="username"
-						inputmode="numeric"
 						autocapitalize="off"
 						autocorrect="off"
 						spellcheck="false"
