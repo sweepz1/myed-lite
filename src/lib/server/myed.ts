@@ -973,16 +973,19 @@ const FAMILY_LIST_URLS = [
 	'/portalClassList.do?navkey=academics.classes.list',
 ];
 
-function parseChildren(html: string): FamilyChild[] {
+function parseChildren(html: string, allowCheckboxRows: boolean): FamilyChild[] {
 	const $ = cheerio.load(html);
 	const byOid = new Map<string, FamilyChild>();
 	const add = (oid: string, name: string, detail = '') => {
 		name = name.replace(/\s+/g, ' ').trim();
 		if (!oid || !name || name.length > 60) return;
+		// Accessibility label on every Aspen list checkbox, not a child.
+		if (/select current record/i.test(name)) return;
 		if (!byOid.has(oid)) byOid.set(oid, { oid, name, detail });
 	};
-	// Checkbox rows (Family tab list)
-	$('tr').each((_, row) => {
+	// Checkbox rows (Family tab list only — Academics/Home pages have
+	// the same checkboxes on class rows, which are not children)
+	if (allowCheckboxRows) $('tr').each((_, row) => {
 		const oid =
 			$(row)
 				.find('input[type="checkbox"][name="selectedOids"]')
@@ -1019,7 +1022,7 @@ export async function getFamilyChildren(
 	session: MyEdSession
 ): Promise<FamilyChild[]> {
 	let best: FamilyChild[] = [];
-	for (const path of FAMILY_LIST_URLS) {
+	for (const [index, path] of FAMILY_LIST_URLS.entries()) {
 		try {
 			const r = await aspFetch(`${BASE_URL}${path}`, {
 				headers: { cookie: session.cookies },
@@ -1027,7 +1030,7 @@ export async function getFamilyChildren(
 			});
 			const html = await r.text();
 			if (html.includes('Not Logged On')) throw new Error('Session expired');
-			const children = parseChildren(html);
+			const children = parseChildren(html, index < 4);
 			if (children.length > best.length) best = children;
 			if (best.length >= 2) return best;
 		} catch (e) {
