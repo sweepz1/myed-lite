@@ -74,17 +74,46 @@
         error?: boolean;
     }
 
-    // Two-option grade view: cycle every headline grade on Overview between
-    // each class's last posted grade and its final grade.
-    type GradeMode = "posted" | "final";
-    let gradeMode = $state<GradeMode>("posted");
+    // Term dropdown: switch every headline grade between terms
+    // (T1/T2/T3...). Only terms with grades actually posted appear.
+    let selectedTerm = $state<string>("");
 
-    function setGradeMode(mode: GradeMode) {
-        if (gradeMode === mode) return;
-        gradeMode = mode;
+    function cleanGrade(v: string | null | undefined): string | null {
+        return v && v.trim() && v.trim() !== "--" ? v.trim() : null;
+    }
+
+    // Terms that have a posted grade in at least one class, in order.
+    function availableTerms(): string[] {
+        const found = new Set<string>();
+        for (const group of allGrades ?? []) {
+            for (const mark of group.termMarks) {
+                if (mark.category.trim().toLowerCase() !== "last posted grade")
+                    continue;
+                for (const [term, value] of Object.entries(mark.terms)) {
+                    if (cleanGrade(value)) found.add(term);
+                }
+            }
+        }
+        return [...found].sort((a, b) =>
+            a.localeCompare(b, undefined, { numeric: true }),
+        );
+    }
+
+    // The term actually shown: the picked one if it still has grades,
+    // otherwise the latest term with grades posted.
+    function activeTerm(): string | null {
+        const terms = availableTerms();
+        if (!terms.length) return null;
+        return terms.includes(selectedTerm)
+            ? selectedTerm
+            : terms[terms.length - 1];
+    }
+
+    function setSelectedTerm(term: string) {
+        selectedTerm = term;
         haptic.trigger("selection");
         try {
-            localStorage.setItem("grade_mode", mode);
+            localStorage.setItem("grade_term", term);
         } catch {}
     }
 
@@ -119,33 +148,25 @@
         } catch {}
     }
 
-    // The grade a class shows in the current mode. Strict: Final mode
-    // shows the final grade or "--" (not posted yet), never the last
-    // posted grade dressed up as final — switching tabs must visibly
-    // change what you're looking at.
+    // The grade a class shows for the selected term: that term's
+    // last posted grade, or "--" if nothing is posted for it yet.
     function groupHeadline(
         group: GradeGroup | undefined,
         classGrade: string | null,
     ): { label: string; value: string } | null {
-        const clean = (v: string | null | undefined) =>
-            v && v.trim() && v.trim() !== "--" ? v.trim() : null;
-        if (gradeMode === "final") {
-            if (!group?.loaded && !clean(group?.finalGrade)) return null;
+        const term = activeTerm();
+        if (term && group) {
+            const row = group.termMarks.find(
+                (m) => m.category.trim().toLowerCase() === "last posted grade",
+            );
             return {
-                label: "Final grade",
-                value: clean(group?.finalGrade) ?? "--",
+                label: term,
+                value: cleanGrade(row?.terms[term]) ?? "--",
             };
         }
-        const posted = clean(group?.lastPostedGrade?.value);
-        if (posted) {
-            return {
-                label: `Last posted (${group!.lastPostedGrade!.term})`,
-                value: posted,
-            };
-        }
-        const listed = clean(classGrade);
+        const listed = cleanGrade(classGrade);
         if (listed) return { label: "Grade", value: listed };
-        if (group?.loaded) return { label: "Last posted", value: "--" };
+        if (group?.loaded) return { label: "Grade", value: "--" };
         return null;
     }
     function headlineGrade(cls: ClassInfo): string | null {
@@ -539,10 +560,7 @@
     onMount(async () => {
         computeStreak();
         try {
-            const savedMode = localStorage.getItem("grade_mode");
-            if (savedMode === "posted" || savedMode === "final") {
-                gradeMode = savedMode;
-            }
+            selectedTerm = localStorage.getItem("grade_term") ?? "";
             const savedSeen = JSON.parse(
                 localStorage.getItem("seen_grade_groups") ?? "[]",
             );
@@ -1288,35 +1306,30 @@
                             </span>
                         {/if}
                     </h2>
-                    <!-- Last posted / Final toggle -->
-                    <div
-                        class="flex items-center gap-4 shrink-0"
-                        role="tablist"
-                        aria-label="Grade type"
-                    >
-                        <button
-                            role="tab"
-                            aria-selected={gradeMode === "posted"}
-                            onclick={() => setGradeMode("posted")}
-                            class="py-2 px-1 text-[11px] font-mono uppercase tracking-wider border-b-2 transition-colors duration-150 cursor-pointer {gradeMode ===
-                            'posted'
-                                ? 'text-stone-50 font-600 border-amber-accent'
-                                : 'text-stone-500 border-transparent hover:text-stone-300'}"
-                        >
-                            Last posted
-                        </button>
-                        <button
-                            role="tab"
-                            aria-selected={gradeMode === "final"}
-                            onclick={() => setGradeMode("final")}
-                            class="py-2 px-1 text-[11px] font-mono uppercase tracking-wider border-b-2 transition-colors duration-150 cursor-pointer {gradeMode ===
-                            'final'
-                                ? 'text-stone-50 font-600 border-amber-accent'
-                                : 'text-stone-500 border-transparent hover:text-stone-300'}"
-                        >
-                            Final
-                        </button>
-                    </div>
+                    <!-- Term dropdown: only terms with grades posted -->
+                    {#if availableTerms().length}
+                        <div class="relative shrink-0">
+                            <select
+                                aria-label="Term"
+                                value={activeTerm() ?? ""}
+                                onchange={(e) =>
+                                    setSelectedTerm(e.currentTarget.value)}
+                                class="appearance-none bg-stone-900 border border-stone-700 text-stone-100 text-[12px] font-mono uppercase tracking-wider pl-3 pr-9 py-2 cursor-pointer hover:border-stone-500 transition-colors"
+                            >
+                                {#each availableTerms() as term}
+                                    <option value={term}>{term}</option>
+                                {/each}
+                            </select>
+                            <svg
+                                class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-3 h-3 text-stone-400"
+                                viewBox="0 0 12 12"
+                                fill="currentColor"
+                                aria-hidden="true"
+                            >
+                                <path d="M6 9L1 3h10z" />
+                            </svg>
+                        </div>
+                    {/if}
                 </div>
 
                 {#if gradesLoading && !allGrades}
@@ -1448,14 +1461,7 @@
                                             >
                                                 <span
                                                     class="hidden sm:inline text-[9px] font-mono text-stone-500 uppercase tracking-wider"
-                                                    >{headline?.label.startsWith(
-                                                        "Last posted",
-                                                    )
-                                                        ? "Last posted"
-                                                        : headline?.label ===
-                                                            "Final grade"
-                                                          ? "Final"
-                                                          : "Grade"}</span
+                                                    >{headline?.label}</span
                                                 >
                                                 <span
                                                     class="px-2 py-0.5 font-mono text-xs font-600 {gradeColor(
