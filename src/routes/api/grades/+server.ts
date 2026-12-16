@@ -97,7 +97,7 @@ export const GET: RequestHandler = async ({ cookies }) => {
 	let session: any = await getSession(cookies);
 	if (!session) return json({ error: 'Not logged in' }, { status: 401 });
 
-	let key = sessionKey('grades-all', session.cookies);
+	let key = sessionKey('grades-all', session.cookies, cookies.get('myed_child') ?? '');
 	const cached = getCached(key);
 	if (cached) return json(cached);
 
@@ -113,7 +113,7 @@ export const GET: RequestHandler = async ({ cookies }) => {
 		const fresh: any = await relogin(cookies);
 		if (!fresh) return json({ error: 'Session expired' }, { status: 401 });
 
-		key = sessionKey('grades-all', fresh.cookies);
+		key = sessionKey('grades-all', fresh.cookies, cookies.get('myed_child') ?? '');
 		fresh._formData = {};
 		try {
 			const { groups, complete } = await fetchAllGrades(fresh);

@@ -75,7 +75,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		const stable =
 			sessionCookie.match(/JSESSIONID=([^;]+)/)?.[1] ?? sessionCookie;
 		const key = createHash('sha256').update(stable).digest('hex');
-		const priority = pathname === '/api/grades' ? 10 : 0;
+		const priority = pathname === '/api/grades' || pathname === '/api/family' ? 10 : 0;
 		try {
 			response = await enqueue(key, {
 				priority,
@@ -84,9 +84,16 @@ export const handle: Handle = async ({ event, resolve }) => {
 				resolve: () => {},
 				reject: () => {},
 			});
-		} catch {
-			// Client disconnected while queued; nothing is listening.
-			return new Response(null, { status: 499 });
+		} catch (err) {
+			if (event.request.signal.aborted) {
+				// Client disconnected while queued; nothing is listening.
+				return new Response(null, { status: 499 });
+			}
+			console.error('API route error', pathname, err);
+			response = new Response(JSON.stringify({ error: 'Server error' }), {
+				status: 500,
+				headers: { 'content-type': 'application/json' },
+			});
 		}
 	} else {
 		response = await resolve(event);

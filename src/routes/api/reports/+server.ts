@@ -14,13 +14,22 @@ export const GET: RequestHandler = async ({ cookies, url }) => {
 		if (!/^[A-Za-z0-9]{10,30}$/.test(oid)) {
 			return json({ error: 'Invalid report ID' }, { status: 400 });
 		}
-		try {
-			const r = await getReportPdf(session, oid);
+		const fetchPdf = async (sess: any) => {
+			const r = await getReportPdf(sess, oid);
 			const buffer = await r.arrayBuffer();
-			const contentType = r.headers.get('content-type') ?? '';
-
-			if (buffer.byteLength === 0 || contentType.includes('text/html')) {
-				return json({ error: 'Download failed' }, { status: 502 });
+			const magic = new TextDecoder().decode(buffer.slice(0, 4));
+			if (magic !== '%PDF') throw new Error('Not a PDF');
+			persistSession(cookies, sess);
+			return buffer;
+		};
+		try {
+			let buffer: ArrayBuffer;
+			try {
+				buffer = await fetchPdf(session);
+			} catch {
+				const fresh: any = await relogin(cookies);
+				if (!fresh) return json({ error: 'Session expired' }, { status: 401 });
+				buffer = await fetchPdf(fresh);
 			}
 
 			return new Response(buffer, {
@@ -34,7 +43,7 @@ export const GET: RequestHandler = async ({ cookies, url }) => {
 		}
 	}
 
-	let key = sessionKey('reports', session.cookies);
+	let key = sessionKey('reports', session.cookies, cookies.get('myed_child') ?? '');
 	const cached = getCached(key);
 	if (cached) return json(cached);
 
@@ -47,7 +56,7 @@ export const GET: RequestHandler = async ({ cookies, url }) => {
 		const fresh: any = await relogin(cookies);
 		if (!fresh) return json({ error: 'Session expired' }, { status: 401 });
 
-		key = sessionKey('reports', fresh.cookies);
+		key = sessionKey('reports', fresh.cookies, cookies.get('myed_child') ?? '');
 		try {
 			const reports = await getPublishedReports(fresh);
 			persistSession(cookies, fresh);

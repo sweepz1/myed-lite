@@ -1,6 +1,6 @@
 import type { Cookies } from '@sveltejs/kit';
 import { dev } from '$app/environment';
-import { login, InvalidCredentialsError, type MyEdSession } from './myed';
+import { login, selectFamilyChild, InvalidCredentialsError, type MyEdSession } from './myed';
 import { decryptCreds } from './creds';
 
 const COOKIE_OPTS = {
@@ -70,6 +70,19 @@ export async function relogin(cookies: Cookies): Promise<MyEdSession | null> {
 		return null;
 	}
 	if (!session) return null;
+
+	// A fresh Aspen session has no student context selected, so a
+	// parent would silently get the default/mixed kid. Re-apply the
+	// selected child before anyone reads data from this session.
+	const childOid = cookies.get('myed_child');
+	if (cookies.get('myed_role') === 'parent' && childOid) {
+		try {
+			await selectFamilyChild(session, childOid);
+		} catch {
+			// Selection is best-effort here; the family endpoint
+			// surfaces hard failures when the user taps a kid tab.
+		}
+	}
 
 	cookies.set('myed_session', session.cookies, {
 		...COOKIE_OPTS,

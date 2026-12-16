@@ -5,9 +5,13 @@ if (!CREDS_KEY_HEX && process.env.NODE_ENV === 'production') {
 	console.error('FATAL: CREDS_KEY not set. Remember Me is disabled in production.');
 }
 
-const KEY = CREDS_KEY_HEX
-	? Buffer.from(CREDS_KEY_HEX, 'hex')
-	: null;
+const KEY =
+	CREDS_KEY_HEX && /^[0-9a-fA-F]{64}$/.test(CREDS_KEY_HEX)
+		? Buffer.from(CREDS_KEY_HEX, 'hex')
+		: null;
+if (CREDS_KEY_HEX && !KEY) {
+	console.error('FATAL: CREDS_KEY is not 64 hex characters. Remember Me is disabled.');
+}
 
 export function encryptCreds(username: string, password: string): string | null {
 	if (!KEY) return null;
@@ -30,7 +34,11 @@ export function decryptCreds(data: string): { username: string; password: string
 		const decipher = createDecipheriv('aes-256-gcm', KEY, iv);
 		decipher.setAuthTag(tag);
 		const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()]);
-		return JSON.parse(decrypted.toString('utf8'));
+		const parsed = JSON.parse(decrypted.toString('utf8'));
+		return typeof parsed?.username === 'string' &&
+			typeof parsed?.password === 'string'
+			? parsed
+			: null;
 	} catch {
 		return null;
 	}

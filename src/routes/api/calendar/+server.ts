@@ -16,7 +16,7 @@ export const GET: RequestHandler = async ({ cookies, url }) => {
 
 	// Only cache the default calendar view (no navigation)
 	if (!direction) {
-		const key = sessionKey('calendar', session.cookies);
+		const key = sessionKey('calendar', session.cookies, cookies.get('myed_child') ?? '');
 		const cached = getCached(key);
 		if (cached) return json(cached);
 	}
@@ -26,7 +26,7 @@ export const GET: RequestHandler = async ({ cookies, url }) => {
 			? await navigateCalendarMonth(session, direction)
 			: await getCalendar(session);
 		persistSession(cookies, session);
-		if (!direction) setCache(sessionKey('calendar', session.cookies), data, 120);
+		if (!direction) setCache(sessionKey('calendar', session.cookies, cookies.get('myed_child') ?? ''), data, 120);
 		return json(data);
 	} catch {
 		const fresh: any = await relogin(cookies);

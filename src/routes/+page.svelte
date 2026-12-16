@@ -25,6 +25,7 @@
 		haptic.trigger('medium');
 		try {
 			const res = await fetch('/api/login', {
+				signal: AbortSignal.timeout(45000),
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ username: username.trim(), password, remember }),

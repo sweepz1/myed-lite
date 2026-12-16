@@ -8,7 +8,7 @@ export const GET: RequestHandler = async ({ cookies }) => {
 	let session = await getSession(cookies);
 	if (!session) return json({ error: 'Not logged in' }, { status: 401 });
 
-	let key = sessionKey('locker', session.cookies);
+	let key = sessionKey('locker', session.cookies, cookies.get('myed_child') ?? '');
 	const cached = getCached(key);
 	if (cached) return json(cached);
 
@@ -19,7 +19,7 @@ export const GET: RequestHandler = async ({ cookies }) => {
 	} catch {
 		session = await relogin(cookies);
 		if (!session) return json({ error: 'Session expired' }, { status: 401 });
-		key = sessionKey('locker', session.cookies);
+		key = sessionKey('locker', session.cookies, cookies.get('myed_child') ?? '');
 		try {
 			const data = await getLocker(session);
 			setCache(key, data, 120);

@@ -21,7 +21,7 @@ export const GET: RequestHandler = async ({ params, cookies }) => {
 	let session: any = await getSession(cookies);
 	if (!session) return json({ error: 'Not logged in' }, { status: 401 });
 
-	let key = sessionKey('detail', session.cookies, params.oid);
+	let key = sessionKey('detail', session.cookies, cookies.get('myed_child') ?? '', params.oid);
 	const cached = getCached(key);
 	if (cached) return json(cached);
 
@@ -36,7 +36,7 @@ export const GET: RequestHandler = async ({ params, cookies }) => {
 		const fresh: any = await relogin(cookies);
 		if (!fresh) return json({ error: 'Session expired' }, { status: 401 });
 
-		key = sessionKey('detail', fresh.cookies, params.oid);
+		key = sessionKey('detail', fresh.cookies, cookies.get('myed_child') ?? '', params.oid);
 		fresh._formData = {};
 		try {
 			const detail = await fetchDetail(fresh, params.oid);

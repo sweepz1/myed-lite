@@ -188,6 +188,9 @@
     // Instant cache: last-loaded grades render immediately, then refresh
     // in the background. Cleared on sign out.
     let signedOut = false;
+    // Bumped on kid switch / sign out: async responses from before the
+    // bump are discarded instead of overwriting the new kid's screen.
+    let dataGen = 0;
     function cacheGrades() {
         if (signedOut) return;
         try {
@@ -212,7 +215,17 @@
                     typeof g.oid === "string" &&
                     typeof g.name === "string" &&
                     Array.isArray(g.assignments) &&
-                    Array.isArray(g.termMarks),
+                    g.assignments.every(
+                        (a: any) => a && typeof a.name === "string",
+                    ) &&
+                    Array.isArray(g.termMarks) &&
+                    g.termMarks.every(
+                        (m: any) =>
+                            m &&
+                            typeof m.category === "string" &&
+                            m.terms &&
+                            typeof m.terms === "object",
+                    ),
             );
             return valid ? parsed : null;
         } catch {
@@ -231,6 +244,7 @@
         return gradesInFlight;
     }
     async function doLoadGrades() {
+        const gen = dataGen;
         if (!allGrades) allGrades = readCachedGrades();
         gradesLoading = true;
         gradesError = false;
@@ -241,12 +255,13 @@
             if (!res.ok) throw new Error("grades failed");
             const groups: GradeGroup[] = await res.json();
             if (!groups.length) throw new Error("empty grades");
+            if (gen !== dataGen || signedOut) return;
             allGrades = groups;
             cacheGrades();
         } catch {
-            if (!allGrades) gradesError = true;
+            if (gen === dataGen && !allGrades) gradesError = true;
         } finally {
-            gradesLoading = false;
+            if (gen === dataGen) gradesLoading = false;
         }
     }
     let tab = $state<Tab>("home");
@@ -383,18 +398,27 @@
             selectedChildOid = data.selectedOid ?? null;
         } catch {}
     }
+    let switchError = $state(false);
     async function switchChild(child: FamilyChild) {
         if (child.oid === selectedChildOid) return;
         haptic.trigger("selection");
-        selectedChildOid = child.oid;
+        switchError = false;
+        // Transactional: only switch the UI once MyEd actually switched.
         try {
-            await fetch("/api/family", {
+            const post = await fetch("/api/family", {
                 method: "POST",
                 headers: { "content-type": "application/json" },
                 body: JSON.stringify({ oid: child.oid }),
+                signal: AbortSignal.timeout(30000),
             });
-        } catch {}
-        // Different child = different data; drop caches and reload.
+            if (!post.ok) throw new Error("switch failed");
+        } catch {
+            switchError = true;
+            return;
+        }
+        selectedChildOid = child.oid;
+        dataGen++;
+        gradesInFlight = null;
         try {
             localStorage.removeItem("all_grades_cache");
             localStorage.removeItem("classes_cache");
@@ -405,6 +429,11 @@
         attendance = null;
         transcript = null;
         graduation = null;
+        studentInfo = {};
+        groups = [];
+        calendarData = null;
+        locker = [];
+        closeReport();
         loadClasses();
     }
     let viewingReport = $state<Report | null>(null);
@@ -412,7 +441,9 @@
     let reportLoading = $state(false);
     let reportError = $state(false);
 
+    let reportSeq = 0;
     async function openReport(report: Report) {
+        const seq = ++reportSeq;
         haptic.trigger("light");
         viewingReport = report;
         reportError = false;
@@ -429,16 +460,18 @@
             if (blob.type && !blob.type.includes("pdf")) {
                 throw new Error("not a pdf");
             }
+            if (seq !== reportSeq) return;
             reportUrl = URL.createObjectURL(
                 new Blob([blob], { type: "application/pdf" }),
             );
         } catch {
-            reportError = true;
+            if (seq === reportSeq) reportError = true;
         } finally {
-            reportLoading = false;
+            if (seq === reportSeq) reportLoading = false;
         }
     }
     function closeReport() {
+        reportSeq++;
         viewingReport = null;
         if (reportUrl) URL.revokeObjectURL(reportUrl);
         reportUrl = null;
@@ -607,6 +640,7 @@
 
     let classesError = $state(false);
     async function loadClasses() {
+        const gen = dataGen;
         // Grades pull starts immediately, in parallel with classes;
         // the server queue still serializes MyEd access safely.
         loadGrades();
@@ -617,7 +651,11 @@
                 const cached = JSON.parse(
                     localStorage.getItem("classes_cache") ?? "null",
                 );
-                if (Array.isArray(cached) && cached.length) {
+                if (
+                    Array.isArray(cached) &&
+                    cached.length &&
+                    cached.every((c: any) => c && typeof c.oid === "string" && typeof c.name === "string")
+                ) {
                     classes = cached;
                     loading = false;
                 }
@@ -636,18 +674,25 @@
             if (!Array.isArray(data) || !data.length) {
                 throw new Error("empty classes");
             }
+            if (gen !== dataGen || signedOut) return;
             classes = data;
             try {
                 localStorage.setItem("classes_cache", JSON.stringify(data));
             } catch {}
         } catch {
-            if (!classes.length) classesError = true;
+            if (gen === dataGen && !classes.length) classesError = true;
         } finally {
-            loading = false;
+            if (gen === dataGen) loading = false;
         }
     }
 
     let tabRequestSeq = 0;
+    let tabError = $state<Tab | null>(null);
+    async function tabFetch(url: string) {
+        const res = await fetchTimeout(url);
+        if (!res.ok) throw new Error("tab fetch failed");
+        return res.json();
+    }
     async function loadTab(t: Tab) {
         if (tab === t) return;
         const seq = ++tabRequestSeq;
@@ -663,42 +708,40 @@
             (t === "attendance" && attendance === null) ||
             (t === "reports" && reports === null) ||
             (t === "locker" && !locker.length);
+        tabError = null;
         try {
             if (t === "info" && !Object.keys(studentInfo).length) {
-                const res = await fetchTimeout("/api/student");
-                if (res.ok) studentInfo = await res.json();
+                studentInfo = await tabFetch("/api/student");
             } else if (t === "groups" && !groups.length) {
-                const res = await fetchTimeout("/api/groups");
-                if (res.ok) groups = await res.json();
+                groups = await tabFetch("/api/groups");
             } else if (t === "calendar" && !calendarData) {
-                const res = await fetchTimeout("/api/calendar");
-                if (res.ok) calendarData = await res.json();
+                calendarData = await tabFetch("/api/calendar");
             } else if (t === "transcript") {
                 const fetches: Promise<void>[] = [];
                 if (transcript === null) {
-                    fetches.push(fetchTimeout("/api/transcript").then(async (res) => {
-                        if (res.ok) transcript = await res.json();
-                    }));
+                    fetches.push(tabFetch("/api/transcript").then((d) => { transcript = d; }));
                 }
                 if (graduation === null) {
-                    fetches.push(fetchTimeout("/api/graduation").then(async (res) => {
-                        if (res.ok) graduation = await res.json();
-                    }));
+                    fetches.push(tabFetch("/api/graduation").then((d) => { graduation = d; }));
                 }
                 await Promise.all(fetches);
             } else if (t === "attendance" && attendance === null) {
-                const res = await fetchTimeout("/api/attendance");
-                if (res.ok) attendance = await res.json();
+                attendance = await tabFetch("/api/attendance");
             } else if (t === "reports" && reports === null) {
-                const res = await fetchTimeout("/api/reports");
-                if (res.ok) reports = await res.json();
+                reports = await tabFetch("/api/reports");
             } else if (t === "locker" && !locker.length) {
-                const res = await fetchTimeout("/api/locker");
-                if (res.ok) locker = await res.json();
+                locker = await tabFetch("/api/locker");
             }
+        } catch {
+            if (seq === tabRequestSeq) tabError = t;
         } finally {
             if (seq === tabRequestSeq) tabLoading = false;
         }
+    }
+    function retryTab() {
+        const t = tab;
+        tab = "home" as Tab;
+        loadTab(t);
     }
 
     // BC proficiency scale (Grades 8-9) mapped onto the colour scale.
@@ -782,6 +825,7 @@
             <button
                 onclick={async () => {
                     signedOut = true;
+        dataGen++;
                     allGrades = null;
                     try {
                         localStorage.removeItem("all_grades_cache");
@@ -810,7 +854,7 @@
                 {#if familyChildren.length}
                     <!-- Kid switcher: same tab style as the old grade toggle -->
                     <div
-                        class="flex items-center gap-5"
+                        class="flex items-center gap-5 overflow-x-auto max-w-full"
                         role="tablist"
                         aria-label="Child"
                     >
@@ -819,7 +863,7 @@
                                 role="tab"
                                 aria-selected={selectedChildOid === child.oid}
                                 onclick={() => switchChild(child)}
-                                class="py-2 px-1 text-[12px] font-mono uppercase tracking-wider border-b-2 transition-colors duration-150 cursor-pointer {selectedChildOid ===
+                                class="py-2 px-1 shrink-0 whitespace-nowrap text-[12px] font-mono uppercase tracking-wider border-b-2 transition-colors duration-150 cursor-pointer {selectedChildOid ===
                                 child.oid
                                     ? 'text-stone-50 font-600 border-amber-accent'
                                     : 'text-stone-500 border-transparent hover:text-stone-300'}"
@@ -832,6 +876,12 @@
                     <span class="text-sm text-stone-400"
                         >Showing your child's classes, grades, attendance and
                         report cards.</span
+                    >
+                {/if}
+                {#if switchError}
+                    <span class="text-sm text-terracotta"
+                        >Couldn't switch student — MyEd didn't respond. Tap
+                        the name again to retry.</span
                     >
                 {/if}
             </div>
@@ -1009,6 +1059,21 @@
             </section>
         {:else}
         <div style="view-transition-name: tab-content">
+            {#if tabError && tab !== "home"}
+                <div class="py-6 border-b border-stone-800/50 flex items-center gap-4">
+                    <p class="text-sm text-stone-400">
+                        Couldn't load this from MyEducation BC. It might be
+                        slow or down right now.
+                    </p>
+                    <button
+                        onclick={retryTab}
+                        class="shrink-0 px-3 py-2 text-[11px] font-mono uppercase tracking-wider border border-stone-700 text-stone-200 hover:border-amber-accent cursor-pointer"
+                    >
+                        Retry
+                    </button>
+                </div>
+            {/if}
+
         {#if tab === "home"}
             {@const gradedClasses = classes
                 .map((c) => ({ cls: c, headline: headlineGrade(c) }))
@@ -1318,7 +1383,7 @@
                                 value={activeTerm() ?? ""}
                                 onchange={(e) =>
                                     setSelectedTerm(e.currentTarget.value)}
-                                class="appearance-none bg-stone-900 border border-stone-700 text-stone-100 text-[12px] font-mono uppercase tracking-wider pl-3 pr-9 py-2 cursor-pointer hover:border-stone-500 transition-colors"
+                                class="appearance-none bg-stone-900 border border-stone-700 text-stone-100 text-base sm:text-[12px] font-mono uppercase tracking-wider pl-3 pr-9 py-2.5 cursor-pointer hover:border-stone-500 transition-colors"
                             >
                                 {#each availableTerms() as term}
                                     <option value={term}>{term}</option>

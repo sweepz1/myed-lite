@@ -2,6 +2,13 @@ import * as cheerio from 'cheerio';
 
 const BASE_URL = 'https://myeducation.gov.bc.ca/aspen';
 
+/** Resolve an Aspen-relative path; actions often already include /aspen. */
+function aspenUrl(path: string): string {
+	if (path.startsWith('http')) return path;
+	const clean = path.replace(/^\//, '').replace(/^aspen\//, '');
+	return `${BASE_URL}/${clean}`;
+}
+
 export interface MyEdSession {
 	cookies: string;
 	token?: string;
@@ -757,8 +764,8 @@ export async function getReportPdf(session: MyEdSession, reportOid: string): Pro
 		if (freshUrl) return;
 		const onclick = $(row).find('[onclick]').first().attr('onclick') ?? '';
 		const urlMatch = onclick.match(/['"]([^'"]*fileDownload\.do[^'"]*)['"]/);
-		if (urlMatch && urlMatch[1].includes(reportOid)) {
-			freshUrl = `${BASE_URL}/${urlMatch[1]}`;
+		if (urlMatch && new RegExp(`[?&]oid=${reportOid}(&|$)`).test(urlMatch[1])) {
+			freshUrl = aspenUrl(urlMatch[1]);
 		}
 	});
 
@@ -782,7 +789,7 @@ export async function getReportPdf(session: MyEdSession, reportOid: string): Pro
 	// Resolve and validate the URL stays within the expected domain
 	const pdfUrl = pdfMatch[1].startsWith('http')
 		? pdfMatch[1]
-		: `${BASE_URL}/${pdfMatch[1].replace(/^\//, '')}`;
+		: aspenUrl(pdfMatch[1]);
 	if (!isMyEdUrl(pdfUrl)) {
 		throw new Error('Unexpected PDF URL domain');
 	}
@@ -980,7 +987,7 @@ function parseChildren(html: string, allowCheckboxRows: boolean): FamilyChild[] 
 		name = name.replace(/\s+/g, ' ').trim();
 		if (!oid || !name || name.length > 60) return;
 		// Accessibility label on every Aspen list checkbox, not a child.
-		if (/select current record/i.test(name)) return;
+		if (/select current record|all students|^select/i.test(name)) return;
 		if (!byOid.has(oid)) byOid.set(oid, { oid, name, detail });
 	};
 	// Checkbox rows (Family tab list only — Academics/Home pages have
@@ -1066,11 +1073,9 @@ export async function selectFamilyChild(
 				if (name) body.set(name, $(el).attr('value') ?? '');
 			});
 			body.set('selectedOids', oid);
-			const postUrl = action.startsWith('http')
-				? action
-				: `${BASE_URL}/${action.replace(/^\//, '')}`;
+			const postUrl = aspenUrl(action);
 			if (!isMyEdUrl(postUrl)) continue;
-			await aspFetch(postUrl, {
+			const postRes = await aspFetch(postUrl, {
 				method: 'POST',
 				headers: {
 					cookie: session.cookies,
@@ -1079,6 +1084,8 @@ export async function selectFamilyChild(
 				body: body.toString(),
 				redirect: 'follow',
 			});
+			session.cookies = extractCookies(postRes, session.cookies);
+			// Fall through to the detail-open, which sets context too.
 			break;
 		} catch (e) {
 			if (e instanceof Error && e.message === 'Session expired') throw e;
@@ -1097,9 +1104,12 @@ export async function selectFamilyChild(
 			});
 			const html = await r.text();
 			if (html.includes('Not Logged On')) throw new Error('Session expired');
-			if (r.ok && html.length > 500) return;
+			session.cookies = extractCookies(r, session.cookies);
+			if (r.ok && html.length > 500 && !html.includes('Not Logged On'))
+				return;
 		} catch (e) {
 			if (e instanceof Error && e.message === 'Session expired') throw e;
 		}
 	}
+	throw new Error('Could not select that student in MyEducation BC');
 }

@@ -86,7 +86,8 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 	});
 	// Parent login IDs aren't student numbers; remember the role so the
 	// dashboard can show the parent interface with a child switcher.
-	cookies.set('myed_role', detectRole(username), {
+	cookies.delete('myed_child', { path: '/' });
+		cookies.set('myed_role', detectRole(username), {
 		...COOKIE_OPTS,
 		maxAge: 60 * 60 * 24 * 7,
 	});
