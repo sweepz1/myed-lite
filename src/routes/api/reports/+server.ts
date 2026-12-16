@@ -26,7 +26,7 @@ export const GET: RequestHandler = async ({ cookies, url }) => {
 			return new Response(buffer, {
 				headers: {
 					'content-type': 'application/pdf',
-					'content-disposition': 'attachment; filename="report.pdf"',
+					'content-disposition': 'inline; filename="report.pdf"',
 				},
 			});
 		} catch {

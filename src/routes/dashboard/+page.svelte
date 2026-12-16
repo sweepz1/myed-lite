@@ -346,6 +346,43 @@
         oid: string;
     }
     let reports = $state<Report[] | null>(null);
+    let viewingReport = $state<Report | null>(null);
+    let reportUrl = $state<string | null>(null);
+    let reportLoading = $state(false);
+    let reportError = $state(false);
+
+    async function openReport(report: Report) {
+        haptic.trigger("light");
+        viewingReport = report;
+        reportError = false;
+        reportLoading = true;
+        if (reportUrl) URL.revokeObjectURL(reportUrl);
+        reportUrl = null;
+        try {
+            const res = await fetchTimeout(
+                `/api/reports?oid=${encodeURIComponent(report.oid)}`,
+                60000,
+            );
+            if (!res.ok) throw new Error("report failed");
+            const blob = await res.blob();
+            if (blob.type && !blob.type.includes("pdf")) {
+                throw new Error("not a pdf");
+            }
+            reportUrl = URL.createObjectURL(
+                new Blob([blob], { type: "application/pdf" }),
+            );
+        } catch {
+            reportError = true;
+        } finally {
+            reportLoading = false;
+        }
+    }
+    function closeReport() {
+        viewingReport = null;
+        if (reportUrl) URL.revokeObjectURL(reportUrl);
+        reportUrl = null;
+        reportError = false;
+    }
     let tabLoading = $state(false);
 
     // --- Streak logic ---
@@ -2112,6 +2149,77 @@
 
         {:else if tab === "reports"}
             <section class="py-8">
+                {#if viewingReport}
+                    <div class="border border-stone-800 mb-6">
+                        <div
+                            class="px-4 md:px-5 py-3 bg-stone-900 border-b border-stone-800 flex items-center gap-3"
+                        >
+                            <button
+                                onclick={closeReport}
+                                class="shrink-0 text-[11px] font-mono uppercase tracking-wider text-stone-400 hover:text-stone-100 transition-colors cursor-pointer py-2 -my-2 px-1 -mx-1"
+                            >
+                                ← Reports
+                            </button>
+                            <span
+                                class="flex-1 min-w-0 truncate text-sm text-stone-200 font-500"
+                                >{viewingReport.name}</span
+                            >
+                            {#if reportUrl}
+                                <a
+                                    href={reportUrl}
+                                    download={viewingReport.name.endsWith(
+                                        ".pdf",
+                                    )
+                                        ? viewingReport.name
+                                        : `${viewingReport.name}.pdf`}
+                                    class="shrink-0 text-[11px] font-mono uppercase tracking-wider text-amber-accent hover:text-stone-100 transition-colors py-2 -my-2 px-1"
+                                >
+                                    Download
+                                </a>
+                                <a
+                                    href="/api/reports?oid={encodeURIComponent(
+                                        viewingReport.oid,
+                                    )}"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="shrink-0 hidden sm:inline text-[11px] font-mono uppercase tracking-wider text-stone-400 hover:text-stone-100 transition-colors py-2 -my-2 px-1"
+                                >
+                                    Open
+                                </a>
+                            {/if}
+                        </div>
+                        {#if reportLoading}
+                            <div class="py-24 text-center">
+                                <p
+                                    class="text-stone-500 font-mono text-sm animate-pulse"
+                                >
+                                    Loading report…
+                                </p>
+                            </div>
+                        {:else if reportError}
+                            <div class="py-24 text-center px-4">
+                                <p class="text-stone-500 font-mono text-sm">
+                                    Couldn't load this report.
+                                </p>
+                                <button
+                                    onclick={() =>
+                                        viewingReport &&
+                                        openReport(viewingReport)}
+                                    class="mt-4 text-[11px] font-mono uppercase tracking-wider text-amber-accent hover:text-stone-100 transition-colors cursor-pointer py-2 px-2"
+                                >
+                                    Retry
+                                </button>
+                            </div>
+                        {:else if reportUrl}
+                            <iframe
+                                src={reportUrl}
+                                title={viewingReport.name}
+                                class="w-full bg-stone-900"
+                                style="height: min(78dvh, 900px); border: 0;"
+                            ></iframe>
+                        {/if}
+                    </div>
+                {/if}
                 {#if reports && reports.length}
                     <div class="border border-stone-800">
                         <div
@@ -2124,13 +2232,9 @@
                             </h2>
                         </div>
                         {#each reports as report, i}
-                            <a
-                                href="/api/reports?oid={encodeURIComponent(
-                                    report.oid,
-                                )}"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                class="stagger-in flex items-start gap-4 px-5 py-4 border-b border-stone-800/40 hover:bg-stone-900/50 transition-colors duration-100 group"
+                            <button
+                                onclick={() => openReport(report)}
+                                class="stagger-in flex items-start gap-4 px-5 py-4 border-b border-stone-800/40 hover:bg-stone-900/50 transition-colors duration-100 group w-full text-left cursor-pointer"
                                 style="animation-delay: {i * 40}ms"
                             >
                                 <!-- PDF icon -->
@@ -2187,7 +2291,7 @@
                                         ><path d="M12 5v14M5 12l7 7 7-7" /></svg
                                     >
                                 </div>
-                            </a>
+                            </button>
                         {/each}
                     </div>
                 {:else}
