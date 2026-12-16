@@ -62,6 +62,7 @@
         oid: string;
         name: string;
         teacher: string;
+        room?: string;
         term: string;
         grade: string | null;
         assignments: GradeAssignment[];
@@ -1307,6 +1308,12 @@
                                             class="hidden md:inline text-[10px] font-mono text-stone-600 uppercase shrink-0"
                                             >{group.term}</span
                                         >
+                                        <span
+                                            class="hidden lg:inline text-[10px] font-mono text-stone-600 shrink-0"
+                                            >{group.teacher}{group.room
+                                                ? ` · Rm ${group.room}`
+                                                : ""}</span
+                                        >
                                     </a>
                                         <button
                                             onclick={() =>
@@ -1515,157 +1522,21 @@
                 {/if}
             </section>
 
-            <!-- Classes -->
-            <section class="py-6">
-                <div
-                    class="flex items-center justify-between mb-4 stagger-in"
-                    style="animation-delay: 140ms"
-                >
-                    <h2
-                        class="text-[11px] font-mono font-500 text-stone-400 uppercase tracking-wider"
-                    >
-                        Classes
-                    </h2>
-                    <span class="text-[11px] font-mono text-stone-600"
-                        >{classes.length}</span
-                    >
-                </div>
-
-                <!-- Desktop: table-style rows -->
-                <div class="hidden md:block border border-stone-800">
-                    <!-- Header row -->
-                    <div
-                        class="grid grid-cols-[1fr_160px_80px_80px] gap-0 px-5 py-2.5 bg-stone-900 border-b border-stone-800 text-[10px] font-mono text-stone-500 uppercase tracking-wider"
-                    >
-                        <span>Course</span>
-                        <span>Instructor</span>
-                        <span>Room</span>
-                        <span class="text-right">Grade</span>
-                    </div>
-                    {#each classes as cls, i}
-                        <a
-                            href="/class/{cls.oid}?name={encodeURIComponent(
-                                cls.name,
-                            )}"
-                            onclick={() => haptic.trigger("light")}
-                            class="stagger-in press grid grid-cols-[1fr_160px_80px_80px] gap-0 px-5 py-3.5 border-b border-stone-800/40 hover:bg-stone-900/50 transition-colors duration-100 group"
-                            style="animation-delay: {160 + i * 35}ms"
-                        >
-                            <span class="flex items-center gap-3 min-w-0">
-                                <span
-                                    class="text-sm text-stone-200 font-500 truncate group-hover:text-stone-50 transition-colors"
-                                    >{cls.name}</span
-                                >
-                                <span
-                                    class="text-[10px] font-mono text-stone-600 uppercase shrink-0"
-                                    >{cls.term}</span
-                                >
-                            </span>
-                            <span
-                                class="text-xs text-stone-500 self-center truncate"
-                                >{cls.teacher}</span
-                            >
-                            <span
-                                class="text-xs font-mono text-stone-500 self-center"
-                                >{cls.room}</span
-                            >
-                            <span class="text-right self-center">
-                                {#if headlineGrade(cls)}
-                                    {@const headline = headlineGrade(cls)}
-                                    <span
-                                        class="inline-block whitespace-nowrap px-2 py-0.5 font-mono text-xs font-600 {gradeColor(
-                                            headline,
-                                        )} {gradeBg(
-                                            headline,
-                                        )} border {gradeBorder(headline)}"
-                                        title={headlineLabel(cls)}
-                                    >
-                                        {headline}
-                                    </span>
-                                {:else}
-                                    <span
-                                        class="font-mono text-stone-700 text-xs"
-                                        >--</span
-                                    >
-                                {/if}
-                            </span>
-                        </a>
-                    {/each}
-                </div>
-
-                <!-- Mobile: cards -->
-                <div class="md:hidden grid gap-[1px] bg-stone-800/50">
-                    {#each classes as cls, i}
-                        <a
-                            href="/class/{cls.oid}?name={encodeURIComponent(
-                                cls.name,
-                            )}"
-                            onclick={() => haptic.trigger("light")}
-                            class="stagger-in press block bg-stone-950 px-4 py-3.5 active:bg-stone-900 transition-colors duration-100"
-                            style="animation-delay: {160 + i * 35}ms"
-                        >
-                            <div
-                                class="flex items-start justify-between gap-3 mb-1.5"
-                            >
-                                <h3
-                                    class="font-display font-600 text-sm text-stone-100 leading-snug"
-                                >
-                                    {cls.name}
-                                </h3>
-                                {#if headlineGrade(cls)}
-                                    {@const headline = headlineGrade(cls)}
-                                    <span
-                                        class="shrink-0 px-2 py-0.5 font-mono text-xs font-600 {gradeColor(
-                                            headline,
-                                        )} {gradeBg(
-                                            headline,
-                                        )} border {gradeBorder(headline)}"
-                                        title={headlineLabel(cls)}
-                                    >
-                                        {headline}
-                                    </span>
-                                {:else}
-                                    <span
-                                        class="shrink-0 font-mono text-stone-700 text-xs"
-                                        >--</span
-                                    >
-                                {/if}
-                            </div>
-                            <div
-                                class="flex items-center gap-2 text-[11px] text-stone-500"
-                            >
-                                <span>{cls.teacher}</span>
-                                <span class="text-stone-700">·</span>
-                                <span>Rm {cls.room}</span>
-                                <span class="text-stone-700">·</span>
-                                <span class="font-mono text-stone-600"
-                                    >{cls.term}</span
-                                >
-                            </div>
-                        </a>
-                    {/each}
-                </div>
-
-                {#if classesError}
-                    <div class="py-24 text-center">
+            {#if classesError}
+                <section class="py-6">
+                    <div class="py-12 text-center border border-stone-800">
                         <p class="text-stone-500 font-mono text-sm">
                             Couldn't load your classes from MyEd.
                         </p>
                         <button
                             onclick={loadClasses}
-                            class="mt-4 text-[11px] font-mono uppercase tracking-wider text-amber-accent hover:text-stone-100 transition-colors cursor-pointer"
+                            class="mt-4 text-[11px] font-mono uppercase tracking-wider text-amber-accent hover:text-stone-100 transition-colors cursor-pointer py-2 px-2"
                         >
                             Retry
                         </button>
                     </div>
-                {:else if !classes.length}
-                    <div class="py-24 text-center">
-                        <p class="text-stone-600 font-mono text-sm">
-                            No classes found
-                        </p>
-                    </div>
-                {/if}
-            </section>
+                </section>
+            {/if}
         {:else if tab === "info"}
             <section class="py-8">
                 <div class="border border-stone-800">

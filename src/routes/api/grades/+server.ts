@@ -58,6 +58,7 @@ async function fetchAllGrades(session: any) {
 				oid: cls.oid,
 				name: cls.name,
 				teacher: cls.teacher,
+				room: cls.room,
 				term: cls.term,
 				grade: cls.grade,
 				assignments: assignments.filter((a) => {
@@ -77,6 +78,7 @@ async function fetchAllGrades(session: any) {
 				oid: cls.oid,
 				name: cls.name,
 				teacher: cls.teacher,
+				room: cls.room,
 				term: cls.term,
 				grade: cls.grade,
 				assignments: [],
