@@ -47,8 +47,16 @@
 	// Swipe gesture state
 	let touchStartX = 0;
 	let touchStartY = 0;
-	let touchDeltaX = $state(0);
-	let swiping = $state(false);
+	let touchDeltaX = 0;
+	let swiping = false;
+	let mainEl: HTMLElement | undefined = $state(undefined);
+	function setSwipeTransform(px: number, animate: boolean) {
+		if (!mainEl) return;
+		mainEl.style.transform = `translateX(${px}px)`;
+		mainEl.style.transition = animate
+			? 'transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)'
+			: 'none';
+	}
 	const SWIPE_THRESHOLD = 50;
 	const tabs: Tab[] = ['overview', 'attendance'];
 
@@ -69,6 +77,7 @@
 		if (swiping) {
 			e.preventDefault();
 			touchDeltaX = dx;
+			setSwipeTransform(Math.max(-80, Math.min(80, dx * 0.4)), false);
 		}
 	}
 
@@ -83,6 +92,7 @@
 		}
 		touchDeltaX = 0;
 		swiping = false;
+		setSwipeTransform(0, true);
 	}
 
 	function pctColor(pct: string): string {
@@ -116,7 +126,7 @@
 		const oid = $page.params.oid;
 
 		(async () => {
-			const assignRes = await fetch(`/api/classes/${oid}/assignments`, { signal });
+			const assignRes = await fetch(`/api/classes/${oid}/assignments`, { signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]) });
 			if (!assignRes.ok) {
 				error = 'Failed to load assignments';
 				loading = false;
@@ -125,7 +135,7 @@
 			assignments = await assignRes.json();
 			loading = false;
 
-			const detailRes = await fetch(`/api/classes/${oid}/detail`, { signal });
+			const detailRes = await fetch(`/api/classes/${oid}/detail`, { signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]) });
 			if (detailRes.ok) {
 				classDetail = await detailRes.json();
 			}
@@ -149,7 +159,7 @@
 			tabLoading = true;
 			try {
 				const oid = $page.params.oid;
-				const res = await fetch(`/api/classes/${oid}/attendance`);
+				const res = await fetch(`/api/classes/${oid}/attendance`, { signal: AbortSignal.timeout(30000) });
 				if (res.ok) attendance = await res.json();
 			} finally {
 				tabLoading = false;
@@ -166,11 +176,11 @@
 
 <div class="min-h-screen bg-stone-950 text-stone-100 page-enter overflow-x-hidden">
 	<!-- Header -->
-	<header class="border-b border-stone-800/80">
+	<header class="border-b border-stone-800/80" style="padding-top: env(safe-area-inset-top);">
 		<div class="max-w-6xl mx-auto px-4 md:px-6 py-4 flex items-center gap-4 min-w-0">
 			<a
 				href="/dashboard"
-				class="flex items-center gap-2 text-stone-500 hover:text-stone-200 transition-colors duration-150 cursor-pointer press group shrink-0"
+				class="flex items-center gap-2 text-stone-500 hover:text-stone-200 transition-colors duration-150 cursor-pointer press group shrink-0 py-2.5 -my-2.5 px-2 -mx-2"
 			>
 				<span class="text-xs group-hover:-translate-x-0.5 transition-transform duration-150">←</span>
 				<span class="text-[11px] font-mono uppercase tracking-wider">Back</span>
@@ -213,11 +223,12 @@
 
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<main
+		bind:this={mainEl}
 		class="max-w-6xl mx-auto px-4 md:px-6 py-6 md:py-8 swipe-content"
+		style="padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));"
 		ontouchstart={onTouchStart}
 		ontouchmove={onTouchMove}
 		ontouchend={onTouchEnd}
-		style="transform: translateX({swiping ? Math.max(-80, Math.min(80, touchDeltaX * 0.4)) : 0}px); transition: {swiping ? 'none' : 'transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)'};"
 	>
 		{#if loading || tabLoading}
 			<!-- Skeleton loader -->

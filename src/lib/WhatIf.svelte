@@ -228,6 +228,12 @@
 	}
 
 	/* Inputs */
+	@media (max-width: 767px) {
+		/* 16px stops iOS zooming the page when the input is tapped */
+		.whatif-input {
+			font-size: 16px !important;
+		}
+	}
 	.whatif-input {
 		background: transparent;
 		border: 1px solid var(--color-stone-800);

@@ -248,7 +248,7 @@
     async function navCalendar(dir: "prev" | "next") {
         calendarNav = true;
         try {
-            const res = await fetch(`/api/calendar?dir=${dir}`);
+            const res = await fetchTimeout(`/api/calendar?dir=${dir}`);
             if (res.ok) calendarData = await res.json();
         } finally {
             calendarNav = false;
@@ -259,8 +259,16 @@
     // Swipe gesture
     let touchStartX = 0;
     let touchStartY = 0;
-    let touchDeltaX = $state(0);
-    let dashSwiping = $state(false);
+    let touchDeltaX = 0;
+    let dashSwiping = false;
+    let mainEl: HTMLElement | undefined = $state(undefined);
+    function setSwipeTransform(px: number, animate: boolean) {
+        if (!mainEl) return;
+        mainEl.style.transform = `translateX(${px}px)`;
+        mainEl.style.transition = animate
+            ? "transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)"
+            : "none";
+    }
     const SWIPE_THRESHOLD = 50;
     const tabKeys = tabs.map((t) => t.key);
 
@@ -280,6 +288,7 @@
         if (dashSwiping) {
             e.preventDefault();
             touchDeltaX = dx;
+            setSwipeTransform(Math.max(-80, Math.min(80, dx * 0.4)), false);
         }
     }
 
@@ -294,6 +303,7 @@
         }
         touchDeltaX = 0;
         dashSwiping = false;
+        setSwipeTransform(0, true);
     }
 
     interface TranscriptEntry {
@@ -667,7 +677,7 @@
     class="min-h-screen bg-stone-950 text-stone-100 page-enter overflow-x-hidden"
 >
     <!-- Header -->
-    <header class="border-b border-stone-800/80">
+    <header class="border-b border-stone-800/80" style="padding-top: env(safe-area-inset-top);">
         <div
             class="max-w-6xl mx-auto px-4 md:px-6 py-4 flex items-center justify-between"
         >
@@ -687,7 +697,7 @@
                     navigator.serviceWorker?.controller?.postMessage({ type: 'LOGOUT' });
                     goto("/");
                 }}
-                class="text-[11px] font-mono text-stone-500 uppercase tracking-wider hover:text-stone-300 transition-colors duration-150 cursor-pointer"
+                class="text-[11px] font-mono text-stone-500 uppercase tracking-wider hover:text-stone-300 transition-colors duration-150 cursor-pointer py-2.5 -my-2.5 px-2 -mx-2"
             >
                 Sign out
             </button>
@@ -750,11 +760,12 @@
     <!-- Content -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <main
+        bind:this={mainEl}
         class="max-w-6xl mx-auto px-4 md:px-6"
+        style="padding-bottom: env(safe-area-inset-bottom);"
         ontouchstart={onTouchStart}
         ontouchmove={onTouchMove}
         ontouchend={onTouchEnd}
-        style="transform: translateX({dashSwiping ? Math.max(-80, Math.min(80, touchDeltaX * 0.4)) : 0}px); transition: {dashSwiping ? 'none' : 'transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)'};"
     >
         {#if loading}
             <!-- Dashboard skeleton -->
@@ -1175,7 +1186,7 @@
                             role="tab"
                             aria-selected={gradeMode === "posted"}
                             onclick={() => setGradeMode("posted")}
-                            class="pb-1 text-[11px] font-mono uppercase tracking-wider border-b-2 transition-colors duration-150 cursor-pointer {gradeMode ===
+                            class="py-2 px-1 text-[11px] font-mono uppercase tracking-wider border-b-2 transition-colors duration-150 cursor-pointer {gradeMode ===
                             'posted'
                                 ? 'text-stone-50 font-600 border-amber-accent'
                                 : 'text-stone-500 border-transparent hover:text-stone-300'}"
@@ -1186,7 +1197,7 @@
                             role="tab"
                             aria-selected={gradeMode === "final"}
                             onclick={() => setGradeMode("final")}
-                            class="pb-1 text-[11px] font-mono uppercase tracking-wider border-b-2 transition-colors duration-150 cursor-pointer {gradeMode ===
+                            class="py-2 px-1 text-[11px] font-mono uppercase tracking-wider border-b-2 transition-colors duration-150 cursor-pointer {gradeMode ===
                             'final'
                                 ? 'text-stone-50 font-600 border-amber-accent'
                                 : 'text-stone-500 border-transparent hover:text-stone-300'}"
@@ -1272,7 +1283,7 @@
                                             title={isCollapsed(group)
                                                 ? "Expand"
                                                 : "Minimize"}
-                                            class="shrink-0 p-1 text-stone-500 hover:text-stone-100 transition-colors cursor-pointer"
+                                            class="shrink-0 p-2.5 -m-1.5 text-stone-500 hover:text-stone-100 transition-colors cursor-pointer"
                                         >
                                             <svg
                                                 class="w-3.5 h-3.5 transition-transform duration-200 {isCollapsed(

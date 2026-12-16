@@ -2,7 +2,7 @@
 	"name": "MYED LITE",
 	"short_name": "MYED LITE",
 	"description": "A faster, cleaner interface for MyEducation BC. Check grades, transcript, graduation progress, and report cards.",
-	"start_url": "/",
+	"start_url": "/dashboard",
 	"display": "standalone",
 	"background_color": "#050505",
 	"theme_color": "#050505",
@@ -19,5 +19,8 @@
 			"type": "image/png",
 			"purpose": "any maskable"
 		}
-	]
+	],
+	"id": "/",
+	"scope": "/",
+	"orientation": "portrait"
 }

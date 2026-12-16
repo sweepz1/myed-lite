@@ -96,7 +96,7 @@
 
 		function onResize() {
 			if (!canvas || !gl) return;
-			const dpr = Math.min(window.devicePixelRatio, 2);
+			const dpr = 1;
 			const rect = canvas.getBoundingClientRect();
 			canvas.width = rect.width * dpr;
 			canvas.height = rect.height * dpr;
@@ -107,7 +107,7 @@
 
 		function animate() {
 			animationId = requestAnimationFrame(animate);
-			if (!gl) return;
+			if (!gl || document.hidden) return;
 			time += 0.05;
 			gl.uniform1f(uTime, time);
 			gl.uniform2f(uRes, canvas!.width, canvas!.height);
@@ -303,9 +303,13 @@
 						bind:value={username}
 						onfocus={() => (focused = 'user')}
 						onblur={() => (focused = null)}
-						class="w-full px-4 py-3 bg-stone-900 border text-stone-100 text-sm placeholder-stone-700 outline-none transition-colors duration-150 {focused === 'user' ? 'border-amber-accent' : 'border-white/10 hover:border-white/25'}"
+						class="w-full px-4 py-3 bg-stone-900 border text-stone-100 text-base sm:text-sm placeholder-stone-700 outline-none transition-colors duration-150 {focused === 'user' ? 'border-amber-accent' : 'border-white/10 hover:border-white/25'}"
 						placeholder="Student number"
 						autocomplete="username"
+						inputmode="numeric"
+						autocapitalize="off"
+						autocorrect="off"
+						spellcheck="false"
 						required
 					/>
 				</div>
@@ -320,7 +324,7 @@
 						bind:value={password}
 						onfocus={() => (focused = 'pass')}
 						onblur={() => (focused = null)}
-						class="w-full px-4 py-3 bg-stone-900 border text-stone-100 text-sm placeholder-stone-700 outline-none transition-colors duration-150 {focused === 'pass' ? 'border-amber-accent' : 'border-white/10 hover:border-white/25'}"
+						class="w-full px-4 py-3 bg-stone-900 border text-stone-100 text-base sm:text-sm placeholder-stone-700 outline-none transition-colors duration-150 {focused === 'pass' ? 'border-amber-accent' : 'border-white/10 hover:border-white/25'}"
 						placeholder="Enter password"
 						autocomplete="current-password"
 						required
