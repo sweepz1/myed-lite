@@ -701,49 +701,34 @@
         return isNaN(num) ? (proficiencyTier(grade) ?? NaN) : num;
     }
 
-    // One distinct colour per BC proficiency level:
-    // EXT green, PRF blue, DEV yellow, EME orange, IE purple, F red.
-    function gradeKey(grade: string | null): string | null {
-        if (!grade) return null;
-        const g = grade.trim().toUpperCase();
-        if (g.startsWith("EXT")) return "ext";
-        if (g.startsWith("PRF") || g.startsWith("PRO")) return "prf";
-        if (g.startsWith("DEV")) return "dev";
-        if (g.startsWith("EME")) return "eme";
-        if (g === "IE" || g.startsWith("INSUFFICIENT")) return "ie";
-        if (g === "A") return "ext";
-        if (g === "B") return "prf";
-        if (g === "C" || g === "C+") return "dev";
-        if (g === "F") return "f";
-        const num = parseFloat(g);
-        if (!isNaN(num)) {
-            if (num >= 86) return "ext";
-            if (num >= 73) return "prf";
-            if (num >= 50) return "dev";
-            return "f";
-        }
-        return null;
-    }
-    // Literal class names so Tailwind generates them.
-    const GRADE_CLASSES: Record<string, [string, string, string]> = {
-        ext: ["text-grade-ext", "bg-grade-ext/10", "border-grade-ext/30"],
-        prf: ["text-grade-prf", "bg-grade-prf/10", "border-grade-prf/30"],
-        dev: ["text-grade-dev", "bg-grade-dev/10", "border-grade-dev/30"],
-        eme: ["text-grade-eme", "bg-grade-eme/10", "border-grade-eme/30"],
-        ie: ["text-grade-ie", "bg-grade-ie/10", "border-grade-ie/30"],
-        f: ["text-grade-f", "bg-grade-f/10", "border-grade-f/30"],
-    };
     function gradeColor(grade: string | null): string {
-        const key = gradeKey(grade);
-        return key ? GRADE_CLASSES[key][0] : "text-stone-600";
+        if (!grade) return "text-stone-600";
+        const num = parseFloat(grade);
+        if (isNaN(num)) return "text-amber-accent";
+        if (num >= 86) return "text-sage";
+        if (num >= 73) return "text-amber-accent";
+        if (num >= 50) return "text-ochre";
+        return "text-terracotta";
     }
+
     function gradeBg(grade: string | null): string {
-        const key = gradeKey(grade);
-        return key ? GRADE_CLASSES[key][1] : "bg-stone-800/30";
+        if (!grade) return "bg-stone-800/30";
+        const num = parseFloat(grade);
+        if (isNaN(num)) return "bg-amber-accent/5";
+        if (num >= 86) return "bg-sage/5";
+        if (num >= 73) return "bg-amber-accent/5";
+        if (num >= 50) return "bg-ochre/5";
+        return "bg-terracotta/5";
     }
+
     function gradeBorder(grade: string | null): string {
-        const key = gradeKey(grade);
-        return key ? GRADE_CLASSES[key][2] : "border-stone-800";
+        if (!grade) return "border-stone-800";
+        const num = parseFloat(grade);
+        if (isNaN(num)) return "border-amber-accent/20";
+        if (num >= 86) return "border-sage/20";
+        if (num >= 73) return "border-amber-accent/20";
+        if (num >= 50) return "border-ochre/20";
+        return "border-terracotta/20";
     }
 
     function getTimeGreeting(): string {

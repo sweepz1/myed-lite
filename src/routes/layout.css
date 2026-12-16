@@ -32,14 +32,6 @@
 	--color-terracotta: #ff453a;
 	--color-sage: #3ee08f;
 	--color-ochre: #f5b942;
-
-	/* BC proficiency scale: one distinct colour per level */
-	--color-grade-ext: #3ee08f;
-	--color-grade-prf: #38bdf8;
-	--color-grade-dev: #f5b942;
-	--color-grade-eme: #ff7a1a;
-	--color-grade-ie: #a78bfa;
-	--color-grade-f: #ff453a;
 }
 
 /* Hard edges. Circles that need to stay round set radius inline. */
