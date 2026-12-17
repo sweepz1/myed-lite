@@ -30,13 +30,15 @@ function lastPostedGrade(
 	return { term, value: value.trim() };
 }
 
-async function fetchAllGrades(session: any) {
+async function fetchAllGrades(session: any, signal?: AbortSignal) {
 	const classes = await getClasses(session);
 	if (!classes.length) throw new Error('Empty class list');
 
 	const groups = [];
 	let complete = true;
 	for (const cls of classes.filter((c) => c.oid)) {
+		// User tapped another tab: stop so that tab isn't stuck behind us.
+		if (signal?.aborted) throw new Error('Aborted');
 		try {
 			const { assignments, detail, detailOk } = await withSelectedClass(
 				session,
@@ -93,7 +95,7 @@ async function fetchAllGrades(session: any) {
 	return { groups, complete };
 }
 
-export const GET: RequestHandler = async ({ cookies }) => {
+export const GET: RequestHandler = async ({ cookies, request }) => {
 	let session: any = await getSession(cookies);
 	if (!session) return json({ error: 'Not logged in' }, { status: 401 });
 
@@ -104,19 +106,20 @@ export const GET: RequestHandler = async ({ cookies }) => {
 	session._formData = parseFormData(cookies);
 
 	try {
-		const { groups, complete } = await fetchAllGrades(session);
+		const { groups, complete } = await fetchAllGrades(session, request.signal);
 		persistSession(cookies, session);
 		// Only cache a complete result; partial data must not stick.
 		if (groups.length) setCache(key, groups, complete ? 300 : 30);
 		return json(groups);
-	} catch {
+	} catch (e) {
+		if (request.signal.aborted) return json({ error: 'Aborted' }, { status: 499 });
 		const fresh: any = await relogin(cookies);
 		if (!fresh) return json({ error: 'Session expired' }, { status: 401 });
 
 		key = sessionKey('grades-all', fresh.cookies, cookies.get('myed_child') ?? '');
 		fresh._formData = {};
 		try {
-			const { groups, complete } = await fetchAllGrades(fresh);
+			const { groups, complete } = await fetchAllGrades(fresh, request.signal);
 			persistSession(cookies, fresh);
 			if (groups.length) setCache(key, groups, complete ? 300 : 30);
 			return json(groups);

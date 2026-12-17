@@ -239,6 +239,8 @@
     }
 
     let gradesInFlight: Promise<void> | null = null;
+    let gradesAbort: AbortController | null = null;
+    let gradesFresh = false;
     function loadGrades(): Promise<void> {
         // One pull at a time: a second call while one is running used to
         // queue a whole second 25-request pull behind the first.
@@ -253,18 +255,22 @@
         if (!allGrades) allGrades = readCachedGrades();
         gradesLoading = true;
         gradesError = false;
+        gradesAbort = new AbortController();
         try {
             // Old system: one request, server reads every class.
             // It can take a while on MyEd's slow nights, hence 90s.
-            const res = await fetchTimeout("/api/grades", 90000);
+            const res = await fetchTimeout("/api/grades", 90000, gradesAbort.signal);
             if (!res.ok) throw new Error("grades failed");
             const groups: GradeGroup[] = await res.json();
             if (!groups.length) throw new Error("empty grades");
             if (gen !== dataGen || signedOut) return;
             allGrades = groups;
+            gradesFresh = true;
             cacheGrades();
         } catch {
-            if (gen === dataGen && !allGrades) gradesError = true;
+            // Aborted for a tab tap isn't an error; home resumes it.
+            if (gen === dataGen && !allGrades && !gradesAbort?.signal.aborted)
+                gradesError = true;
         } finally {
             if (gen === dataGen) gradesLoading = false;
         }
@@ -424,6 +430,7 @@
         selectedChildOid = child.oid;
         dataGen++;
         gradesInFlight = null;
+        gradesFresh = false;
         try {
             localStorage.removeItem("all_grades_cache");
             localStorage.removeItem("classes_cache");
@@ -639,8 +646,15 @@
         await loadClasses();
     });
 
-    function fetchTimeout(url: string, ms = 25000): Promise<Response> {
-        return fetch(url, { signal: AbortSignal.timeout(ms) });
+    function fetchTimeout(
+        url: string,
+        ms = 25000,
+        extra?: AbortSignal,
+    ): Promise<Response> {
+        const signal = extra
+            ? AbortSignal.any([extra, AbortSignal.timeout(ms)])
+            : AbortSignal.timeout(ms);
+        return fetch(url, { signal });
     }
 
     let classesError = $state(false);
@@ -686,11 +700,12 @@
         } finally {
             if (gen === dataGen) loading = false;
         }
-        // Tabs next (1-2 requests each), grades last (~25): the
-        // server queue is serial, so grades first starved the rest.
+        // Grades first (Overview is home), tabs prefetched after.
+        // Tapping a tab mid-pull aborts grades so the tab isn't
+        // stuck behind ~25 requests; returning home resumes it.
         if (gen === dataGen && !signedOut) {
-            await prefetchTabs(gen);
-            if (gen === dataGen && !signedOut) loadGrades();
+            await loadGrades();
+            if (gen === dataGen && !signedOut) prefetchTabs(gen);
         }
     }
 
@@ -734,6 +749,8 @@
     }
     async function loadTab(t: Tab) {
         if (tab === t) return;
+        if (t !== "home" && gradesInFlight) gradesAbort?.abort();
+        if (t === "home" && !gradesFresh && !gradesInFlight) loadGrades();
         const seq = ++tabRequestSeq;
         haptic.trigger("selection");
 
