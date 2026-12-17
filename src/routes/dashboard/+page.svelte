@@ -1150,12 +1150,12 @@
                 <div class="flex items-start justify-between gap-6">
                     <div class="stagger-in">
                         <p
-                            class="text-[11px] font-mono text-amber-accent uppercase tracking-[0.3em] mb-3"
+                            class="text-[11px] font-mono text-stone-500 uppercase tracking-wider mb-3"
                         >
                             {getTimeGreeting()}
                         </p>
                         <h1
-                            class="font-display font-800 text-4xl md:text-6xl text-stone-50 tracking-tighter mb-2 uppercase"
+                            class="font-display font-700 text-3xl md:text-4xl text-stone-50 tracking-tighter mb-2"
                         >
                             Your overview
                         </h1>
