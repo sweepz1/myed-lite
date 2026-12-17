@@ -1002,7 +1002,7 @@ function parseChildren(html: string, allowCheckboxRows: boolean): FamilyChild[] 
 			.find('td')
 			.map((__, cell) => $(cell).text().trim())
 			.get()
-			.filter(Boolean);
+			.filter((c) => c && !/select current record/i.test(c));
 		if (cells.length) add(oid, cells[0], cells.slice(1, 3).join(' · '));
 	});
 	// Student selector dropdowns

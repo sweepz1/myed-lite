@@ -642,6 +642,19 @@
             }
         }
 
+        // Paint from device cache instantly; network refreshes behind it.
+        try {
+            const cachedClasses = JSON.parse(
+                localStorage.getItem("classes_cache") ?? "null",
+            );
+            if (Array.isArray(cachedClasses) && cachedClasses.length) {
+                classes = cachedClasses;
+                loading = false;
+            }
+        } catch {}
+        allGrades = readCachedGrades();
+        if (allGrades?.length) loading = false;
+
         await loadFamily();
         await loadClasses();
     });
@@ -732,10 +745,6 @@
             ["/api/reports", (d) => { if (reports === null) reports = d; }],
             ["/api/transcript", (d) => { if (transcript === null) transcript = d; }],
             ["/api/graduation", (d) => { if (graduation === null) graduation = d; }],
-            ["/api/student", (d) => { if (!Object.keys(studentInfo).length) studentInfo = d; }],
-            ["/api/groups", (d) => { if (!groups.length) groups = d; }],
-            ["/api/calendar", (d) => { if (!calendarData) calendarData = d; }],
-            ["/api/locker", (d) => { if (!locker.length) locker = d; }],
         ];
         for (const [url, apply] of jobs) {
             if (gen !== dataGen || signedOut) return;

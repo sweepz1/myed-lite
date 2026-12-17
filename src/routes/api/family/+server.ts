@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import { dev } from '$app/environment';
 import { getFamilyChildren, selectFamilyChild } from '$lib/server/myed';
 import { getSession, relogin, persistSession } from '$lib/server/session';
+import { getCached, setCache, sessionKey } from '$lib/server/cache';
 import type { RequestHandler } from './$types';
 
 const CHILD_COOKIE = {
@@ -21,10 +22,16 @@ export const GET: RequestHandler = async ({ cookies }) => {
 	if (!session) return json({ error: 'Not logged in' }, { status: 401 });
 
 	const load = async (sess: any) => {
-		const children = await getFamilyChildren(sess);
+		// Children never change; discovery is several MyEd fetches.
+		const key = sessionKey('family-children', sess.cookies);
+		let children: any = getCached(key);
+		if (!children) {
+			children = await getFamilyChildren(sess);
+			if (children.length) setCache(key, children, 3600);
+		}
 		// A stale child cookie from another account must not stick.
 		let selectedOid = cookies.get('myed_child') ?? null;
-		if (!children.some((c) => c.oid === selectedOid)) {
+		if (!children.some((c: any) => c.oid === selectedOid)) {
 			selectedOid = children[0]?.oid ?? null;
 			// First load: actually select that child in Aspen, or the
 			// dashboard reads the un-selected (mixed kids) context.
@@ -72,7 +79,7 @@ export const POST: RequestHandler = async ({ cookies, request }) => {
 	try {
 		// Only allow switching to a child on this parent's account.
 		const children = await getFamilyChildren(session);
-		if (children.length && !children.some((c) => c.oid === oid)) {
+		if (children.length && !children.some((c: any) => c.oid === oid)) {
 			return json({ error: 'That student is not on this account' }, { status: 403 });
 		}
 		await selectFamilyChild(session, oid);
