@@ -95,6 +95,19 @@ async function fetchAllGrades(session: any, signal?: AbortSignal) {
 	return { groups, complete };
 }
 
+// The pull already fetched every class's assignments + detail; seed
+// the class-page caches so opening a class doesn't re-select it 3x.
+function seedClassCaches(session: any, child: string, groups: any[]) {
+	for (const g of groups) {
+		if (g.error) continue;
+		setCache(
+			sessionKey('detail', session.cookies, child, g.oid),
+			{ termMarks: g.termMarks, finalGrade: g.finalGrade ?? '' },
+			300
+		);
+	}
+}
+
 export const GET: RequestHandler = async ({ cookies, request }) => {
 	let session: any = await getSession(cookies);
 	if (!session) return json({ error: 'Not logged in' }, { status: 401 });
@@ -110,6 +123,7 @@ export const GET: RequestHandler = async ({ cookies, request }) => {
 		persistSession(cookies, session);
 		// Only cache a complete result; partial data must not stick.
 		if (groups.length) setCache(key, groups, complete ? 300 : 30);
+		seedClassCaches(session, cookies.get('myed_child') ?? '', groups);
 		return json(groups);
 	} catch (e) {
 		if (request.signal.aborted) return json({ error: 'Aborted' }, { status: 499 });
@@ -122,6 +136,7 @@ export const GET: RequestHandler = async ({ cookies, request }) => {
 			const { groups, complete } = await fetchAllGrades(fresh, request.signal);
 			persistSession(cookies, fresh);
 			if (groups.length) setCache(key, groups, complete ? 300 : 30);
+			seedClassCaches(fresh, cookies.get('myed_child') ?? '', groups);
 			return json(groups);
 		} catch {
 			return json({ error: 'Failed to load grades' }, { status: 500 });

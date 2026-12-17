@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import type { Handle } from '@sveltejs/kit';
+import { getCached, sessionKey } from '$lib/server/cache';
 
 // Aspen keeps per-session state (active class, planner month, Struts form
 // data) on its server. Two API requests hitting the same Aspen session at
@@ -67,7 +68,33 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const isAuth = pathname.startsWith('/api/login') || pathname.startsWith('/api/logout');
 
 	let response: Response;
-	if (isApi && !isAuth) {
+	// Cache hits skip the serial queue entirely: a cached tab used to
+	// wait behind a running 25-request grades pull for no reason.
+	const CACHEABLE: Record<string, string> = {
+		'/api/attendance': 'attendance',
+		'/api/calendar': 'calendar',
+		'/api/classes': 'classes',
+		'/api/graduation': 'graduation',
+		'/api/groups': 'groups',
+		'/api/locker': 'locker',
+		'/api/reports': 'reports',
+		'/api/student': 'student',
+		'/api/transcript': 'transcript',
+		'/api/grades': 'grades-all',
+	};
+	const cacheName =
+		event.request.method === 'GET' && !event.url.searchParams.get('oid') && !event.url.searchParams.get('direction')
+			? CACHEABLE[pathname]
+			: undefined;
+	const sessionForCache = event.cookies.get('myed_session') ?? '';
+	const cached = cacheName && sessionForCache
+		? getCached(sessionKey(cacheName, sessionForCache, event.cookies.get('myed_child') ?? ''))
+		: null;
+	if (cached) {
+		response = new Response(JSON.stringify(cached), {
+			headers: { 'content-type': 'application/json' },
+		});
+	} else if (isApi && !isAuth) {
 		const sessionCookie =
 			event.cookies.get('myed_session') ?? event.cookies.get('myed_creds') ?? '';
 		// Key on the stable session id: the full cookie string mutates
