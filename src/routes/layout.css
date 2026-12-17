@@ -175,3 +175,11 @@ select:focus {
 /* Polish: visible keyboard focus + reduced motion */
 :focus-visible{outline:2px solid var(--color-amber-accent);outline-offset:2px}
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Polish: smoother tab/row feedback, visible focus, calmer motion */
+nav button, a, button { -webkit-tap-highlight-color: transparent; }
+@media (prefers-reduced-motion: reduce) {
+	.stagger-in, .page-enter { animation: none !important; }
+}
+::selection { background: var(--color-amber-accent); color: #050505; }
+select { cursor: pointer; }
