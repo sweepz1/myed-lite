@@ -62,19 +62,6 @@ body {
 	background: var(--color-stone-950);
 }
 
-/* Signal bar — one hard accent across every screen */
-body::before {
-	content: '';
-	position: fixed;
-	top: 0;
-	left: 0;
-	right: 0;
-	height: 2px;
-	background: var(--color-amber-accent);
-	z-index: 300;
-	pointer-events: none;
-}
-
 ::-webkit-scrollbar {
 	display: none;
 }
