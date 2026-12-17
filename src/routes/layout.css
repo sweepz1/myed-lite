@@ -183,3 +183,7 @@ nav button, a, button { -webkit-tap-highlight-color: transparent; }
 }
 ::selection { background: var(--color-amber-accent); color: #050505; }
 select { cursor: pointer; }
+
+/* Bolder pass: heavier type, accent-edged rows, stronger badges */
+h1, h2 { letter-spacing: -0.03em; }
+main section { scroll-margin-top: 4rem; }

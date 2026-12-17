@@ -697,13 +697,6 @@ export interface PublishedReport {
 }
 
 export async function getPublishedReports(session: MyEdSession): Promise<PublishedReport[]> {
-	// First hit home.do to establish context
-	await aspFetch(`${BASE_URL}/home.do`, {
-		headers: { cookie: session.cookies },
-		redirect: 'follow',
-	});
-
-	// Then fetch the published reports widget
 	const r = await aspFetch(
 		`${BASE_URL}/publishedReportsWidget.do?groupPageWidgetOid=GPW000000sgrwa&widgetId=publishedReports_8`,
 		{ headers: { cookie: session.cookies }, redirect: 'follow' }
@@ -747,10 +740,6 @@ export async function getPublishedReports(session: MyEdSession): Promise<Publish
 
 export async function getReportPdf(session: MyEdSession, reportOid: string): Promise<Response> {
 	// Re-fetch the widget to get a fresh download URL with valid auth token
-	await aspFetch(`${BASE_URL}/home.do`, {
-		headers: { cookie: session.cookies },
-		redirect: 'follow',
-	});
 	const widgetRes = await aspFetch(
 		`${BASE_URL}/publishedReportsWidget.do?groupPageWidgetOid=GPW000000sgrwa&widgetId=publishedReports_8`,
 		{ headers: { cookie: session.cookies }, redirect: 'follow' }

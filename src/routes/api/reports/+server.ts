@@ -14,12 +14,25 @@ export const GET: RequestHandler = async ({ cookies, url }) => {
 		if (!/^[A-Za-z0-9]{10,30}$/.test(oid)) {
 			return json({ error: 'Invalid report ID' }, { status: 400 });
 		}
+		// Report cards never change: cache the PDF for an hour so
+		// repeat views are instant instead of 3 MyEd fetches.
+		const pdfKey = sessionKey('report-pdf', session.cookies, cookies.get('myed_child') ?? '', oid);
+		const cachedPdf: any = getCached(pdfKey);
+		if (cachedPdf) {
+			return new Response(cachedPdf, {
+				headers: {
+					'content-type': 'application/pdf',
+					'content-disposition': 'inline; filename="report.pdf"',
+				},
+			});
+		}
 		const fetchPdf = async (sess: any) => {
 			const r = await getReportPdf(sess, oid);
 			const buffer = await r.arrayBuffer();
 			const magic = new TextDecoder().decode(buffer.slice(0, 4));
 			if (magic !== '%PDF') throw new Error('Not a PDF');
 			persistSession(cookies, sess);
+			setCache(pdfKey, buffer, 3600);
 			return buffer;
 		};
 		try {
