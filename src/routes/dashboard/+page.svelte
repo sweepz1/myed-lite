@@ -686,17 +686,51 @@
         } finally {
             if (gen === dataGen) loading = false;
         }
-        // Grades last: it's ~25 MyEd requests and the server queue is
-        // serial, so starting it first starved everything else.
-        if (gen === dataGen && !signedOut) loadGrades();
+        // Tabs next (1-2 requests each), grades last (~25): the
+        // server queue is serial, so grades first starved the rest.
+        if (gen === dataGen && !signedOut) {
+            await prefetchTabs(gen);
+            if (gen === dataGen && !signedOut) loadGrades();
+        }
     }
 
     let tabRequestSeq = 0;
     let tabError = $state<Tab | null>(null);
-    async function tabFetch(url: string) {
-        const res = await fetchTimeout(url);
-        if (!res.ok) throw new Error("tab fetch failed");
-        return res.json();
+    const tabFetches = new Map<string, Promise<any>>();
+    function tabFetch(url: string): Promise<any> {
+        const existing = tabFetches.get(url);
+        if (existing) return existing;
+        const promise = (async () => {
+            const res = await fetchTimeout(url);
+            if (!res.ok) throw new Error("tab fetch failed");
+            return res.json();
+        })().finally(() => tabFetches.delete(url));
+        tabFetches.set(url, promise);
+        return promise;
+    }
+    // Warm every tab before the grades pull: each tab is 1-2 MyEd
+    // requests, grades is ~25, and the server queue is serial — tabs
+    // used to wait behind the whole grades pull when tapped.
+    async function prefetchTabs(gen: number) {
+        const jobs: [string, (d: any) => void][] = [
+            ["/api/attendance", (d) => { if (attendance === null) attendance = d; }],
+            ["/api/reports", (d) => { if (reports === null) reports = d; }],
+            ["/api/transcript", (d) => { if (transcript === null) transcript = d; }],
+            ["/api/graduation", (d) => { if (graduation === null) graduation = d; }],
+            ["/api/student", (d) => { if (!Object.keys(studentInfo).length) studentInfo = d; }],
+            ["/api/groups", (d) => { if (!groups.length) groups = d; }],
+            ["/api/calendar", (d) => { if (!calendarData) calendarData = d; }],
+            ["/api/locker", (d) => { if (!locker.length) locker = d; }],
+        ];
+        for (const [url, apply] of jobs) {
+            if (gen !== dataGen || signedOut) return;
+            try {
+                const data = await tabFetch(url);
+                if (gen === dataGen && !signedOut) apply(data);
+            } catch {
+                // Tab will retry on tap and show its error state then.
+            }
+        }
     }
     async function loadTab(t: Tab) {
         if (tab === t) return;
