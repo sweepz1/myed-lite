@@ -1155,7 +1155,7 @@
                             {getTimeGreeting()}
                         </p>
                         <h1
-                            class="font-display font-700 text-3xl md:text-4xl text-stone-50 tracking-tighter mb-2"
+                            class="font-display font-700 text-2xl md:text-3xl text-stone-50 tracking-tighter mb-2"
                         >
                             Your overview
                         </h1>
