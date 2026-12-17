@@ -31,11 +31,14 @@ sw.addEventListener('activate', (event) => {
 	event.waitUntil(
 		caches
 			.keys()
-			.then((keys) =>
-				Promise.all(
-					keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))
-				)
-			)
+			.then((keys) => {
+				const old = keys.filter((key) => key !== CACHE);
+				// Keep the most recent old cache so pages opened before
+				// this deploy can still load their hashed assets.
+				return Promise.all(
+					old.slice(0, -1).map((key) => caches.delete(key))
+				);
+			})
 			.then(() => sw.clients.claim())
 	);
 });
@@ -57,6 +60,13 @@ sw.addEventListener('fetch', (event) => {
 			if (ASSETS.includes(url.pathname)) {
 				const cached = await cache.match(url.pathname);
 				if (cached) return cached;
+			}
+			// A page opened before a deploy references the previous
+			// build's hashed CSS/JS. Serve those from any older cache
+			// instead of 404ing into an unstyled page.
+			if (url.pathname.startsWith('/_app/')) {
+				const stale = await caches.match(url.pathname);
+				if (stale) return stale;
 			}
 
 			// Pages: network-first, and only the login shell is cached.
