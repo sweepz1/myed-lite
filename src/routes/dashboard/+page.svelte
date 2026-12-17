@@ -247,6 +247,15 @@
         if (gradesInFlight) return gradesInFlight;
         gradesInFlight = doLoadGrades().finally(() => {
             gradesInFlight = null;
+            // Resume only if we aborted for a tab tap and user is back
+            // home — not after a failure (that would loop forever).
+            if (
+                tab === "home" &&
+                !gradesFresh &&
+                !signedOut &&
+                gradesAbort?.signal.aborted
+            )
+                loadGrades();
         });
         return gradesInFlight;
     }
@@ -425,10 +434,16 @@
             if (!post.ok) throw new Error("switch failed");
         } catch {
             switchError = true;
+            // The server job may still complete after our timeout and
+            // switch context anyway — resync who is actually selected.
+            loadFamily();
             return;
         }
         selectedChildOid = child.oid;
         dataGen++;
+        tabRequestSeq++;
+        tabFetches.clear();
+        gradesAbort?.abort();
         gradesInFlight = null;
         gradesFresh = false;
         try {
@@ -445,49 +460,7 @@
         groups = [];
         calendarData = null;
         locker = [];
-        closeReport();
         loadClasses();
-    }
-    let viewingReport = $state<Report | null>(null);
-    let reportUrl = $state<string | null>(null);
-    let reportLoading = $state(false);
-    let reportError = $state(false);
-
-    let reportSeq = 0;
-    async function openReport(report: Report) {
-        const seq = ++reportSeq;
-        haptic.trigger("light");
-        viewingReport = report;
-        reportError = false;
-        reportLoading = true;
-        if (reportUrl) URL.revokeObjectURL(reportUrl);
-        reportUrl = null;
-        try {
-            const res = await fetchTimeout(
-                `/api/reports?oid=${encodeURIComponent(report.oid)}`,
-                60000,
-            );
-            if (!res.ok) throw new Error("report failed");
-            const blob = await res.blob();
-            if (blob.type && !blob.type.includes("pdf")) {
-                throw new Error("not a pdf");
-            }
-            if (seq !== reportSeq) return;
-            reportUrl = URL.createObjectURL(
-                new Blob([blob], { type: "application/pdf" }),
-            );
-        } catch {
-            if (seq === reportSeq) reportError = true;
-        } finally {
-            if (seq === reportSeq) reportLoading = false;
-        }
-    }
-    function closeReport() {
-        reportSeq++;
-        viewingReport = null;
-        if (reportUrl) URL.revokeObjectURL(reportUrl);
-        reportUrl = null;
-        reportError = false;
     }
     let tabLoading = $state(false);
 
@@ -647,7 +620,13 @@
             const cachedClasses = JSON.parse(
                 localStorage.getItem("classes_cache") ?? "null",
             );
-            if (Array.isArray(cachedClasses) && cachedClasses.length) {
+            if (
+                Array.isArray(cachedClasses) &&
+                cachedClasses.length &&
+                cachedClasses.every(
+                    (c: any) => c && typeof c.name === "string" && typeof c.oid === "string",
+                )
+            ) {
                 classes = cachedClasses;
                 loading = false;
             }
@@ -758,6 +737,7 @@
     }
     async function loadTab(t: Tab) {
         if (tab === t) return;
+        const gen = dataGen;
         if (t !== "home" && gradesInFlight) gradesAbort?.abort();
         if (t === "home" && !gradesFresh && !gradesInFlight) loadGrades();
         const seq = ++tabRequestSeq;
@@ -776,26 +756,26 @@
         tabError = null;
         try {
             if (t === "info" && !Object.keys(studentInfo).length) {
-                studentInfo = await tabFetch("/api/student");
+                { const d = await tabFetch("/api/student"); if (gen === dataGen) studentInfo = d; }
             } else if (t === "groups" && !groups.length) {
-                groups = await tabFetch("/api/groups");
+                { const d = await tabFetch("/api/groups"); if (gen === dataGen) groups = d; }
             } else if (t === "calendar" && !calendarData) {
-                calendarData = await tabFetch("/api/calendar");
+                { const d = await tabFetch("/api/calendar"); if (gen === dataGen) calendarData = d; }
             } else if (t === "transcript") {
                 const fetches: Promise<void>[] = [];
                 if (transcript === null) {
-                    fetches.push(tabFetch("/api/transcript").then((d) => { transcript = d; }));
+                    fetches.push(tabFetch("/api/transcript").then((d) => { if (gen === dataGen) transcript = d; }));
                 }
                 if (graduation === null) {
-                    fetches.push(tabFetch("/api/graduation").then((d) => { graduation = d; }));
+                    fetches.push(tabFetch("/api/graduation").then((d) => { if (gen === dataGen) graduation = d; }));
                 }
                 await Promise.all(fetches);
             } else if (t === "attendance" && attendance === null) {
-                attendance = await tabFetch("/api/attendance");
+                { const d = await tabFetch("/api/attendance"); if (gen === dataGen) attendance = d; }
             } else if (t === "reports" && reports === null) {
-                reports = await tabFetch("/api/reports");
+                { const d = await tabFetch("/api/reports"); if (gen === dataGen) reports = d; }
             } else if (t === "locker" && !locker.length) {
-                locker = await tabFetch("/api/locker");
+                { const d = await tabFetch("/api/locker"); if (gen === dataGen) locker = d; }
             }
         } catch {
             if (seq === tabRequestSeq) tabError = t;
@@ -2242,77 +2222,6 @@
 
         {:else if tab === "reports"}
             <section class="py-8">
-                {#if viewingReport}
-                    <div class="border border-stone-800 mb-6">
-                        <div
-                            class="px-4 md:px-5 py-3 bg-stone-900 border-b border-stone-800 flex items-center gap-3"
-                        >
-                            <button
-                                onclick={closeReport}
-                                class="shrink-0 text-[11px] font-mono uppercase tracking-wider text-stone-400 hover:text-stone-100 transition-colors cursor-pointer py-2 -my-2 px-1 -mx-1"
-                            >
-                                ← Reports
-                            </button>
-                            <span
-                                class="flex-1 min-w-0 truncate text-sm text-stone-200 font-500"
-                                >{viewingReport.name}</span
-                            >
-                            {#if reportUrl}
-                                <a
-                                    href={reportUrl}
-                                    download={viewingReport.name.endsWith(
-                                        ".pdf",
-                                    )
-                                        ? viewingReport.name
-                                        : `${viewingReport.name}.pdf`}
-                                    class="shrink-0 text-[11px] font-mono uppercase tracking-wider text-amber-accent hover:text-stone-100 transition-colors py-2 -my-2 px-1"
-                                >
-                                    Download
-                                </a>
-                                <a
-                                    href="/api/reports?oid={encodeURIComponent(
-                                        viewingReport.oid,
-                                    )}"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    class="shrink-0 hidden sm:inline text-[11px] font-mono uppercase tracking-wider text-stone-400 hover:text-stone-100 transition-colors py-2 -my-2 px-1"
-                                >
-                                    Open
-                                </a>
-                            {/if}
-                        </div>
-                        {#if reportLoading}
-                            <div class="py-24 text-center">
-                                <p
-                                    class="text-stone-500 font-mono text-sm animate-pulse"
-                                >
-                                    Loading report…
-                                </p>
-                            </div>
-                        {:else if reportError}
-                            <div class="py-24 text-center px-4">
-                                <p class="text-stone-500 font-mono text-sm">
-                                    Couldn't load this report.
-                                </p>
-                                <button
-                                    onclick={() =>
-                                        viewingReport &&
-                                        openReport(viewingReport)}
-                                    class="mt-4 text-[11px] font-mono uppercase tracking-wider text-amber-accent hover:text-stone-100 transition-colors cursor-pointer py-2 px-2"
-                                >
-                                    Retry
-                                </button>
-                            </div>
-                        {:else if reportUrl}
-                            <iframe
-                                src={reportUrl}
-                                title={viewingReport.name}
-                                class="w-full bg-stone-900"
-                                style="height: min(78dvh, 900px); border: 0;"
-                            ></iframe>
-                        {/if}
-                    </div>
-                {/if}
                 {#if reports && reports.length}
                     <div class="border border-stone-800">
                         <div
@@ -2325,8 +2234,10 @@
                             </h2>
                         </div>
                         {#each reports as report, i}
-                            <button
-                                onclick={() => openReport(report)}
+                            <a
+                                href="/api/reports?oid={encodeURIComponent(report.oid)}"
+                                target="_blank"
+                                rel="noopener noreferrer"
                                 class="stagger-in flex items-start gap-4 px-5 py-4 border-b border-stone-800/40 hover:bg-stone-900/50 transition-colors duration-100 group w-full text-left cursor-pointer"
                                 style="animation-delay: {i * 40}ms"
                             >
@@ -2384,7 +2295,7 @@
                                         ><path d="M12 5v14M5 12l7 7 7-7" /></svg
                                     >
                                 </div>
-                            </button>
+                            </a>
                         {/each}
                     </div>
                 {:else if !tabError}
