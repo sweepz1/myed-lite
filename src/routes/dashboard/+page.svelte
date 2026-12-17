@@ -109,10 +109,13 @@
             : terms[terms.length - 1];
     }
 
-    // MyEd calls them trimesters; we call them terms.
+    // MyEd calls them trimesters; we call them terms. Covers every
+    // shape MyEd sends ("Tri 1", "Tri1", "Trimester 1", "T1") so no
+    // surface shows Tri/T1.
     function termLabel(term: string): string {
         return term
-            .replace(/^(trimester|tri)\b/i, "Term")
+            .replace(/^(?:trimester|tri)\s*(\d+)$/i, "Term $1")
+            .replace(/^(?:trimester|tri)\b/i, "Term")
             .replace(/^T(\d+)$/i, "Term $1");
     }
 
@@ -1517,7 +1520,7 @@
                                         >
                                         <span
                                             class="hidden md:inline text-[10px] font-mono text-stone-600 uppercase shrink-0"
-                                            >{group.term}</span
+                                            >{termLabel(group.term)}</span
                                         >
                                         <span
                                             class="hidden lg:inline text-[10px] font-mono text-stone-600 shrink-0"
@@ -1637,7 +1640,7 @@
                                                     >
                                                     <span
                                                         class="text-[9px] text-stone-600 uppercase"
-                                                        >{term}</span
+                                                        >{termLabel(term)}</span
                                                     >
                                                     <span
                                                         class="font-600 {gradeColor(

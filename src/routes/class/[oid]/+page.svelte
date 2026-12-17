@@ -33,6 +33,15 @@
 
 	type Tab = 'overview' | 'attendance';
 
+	// MyEd calls them trimesters; we call them terms (same shapes as
+	// the dashboard: "Tri 1", "Tri1", "Trimester 1", "T1").
+	function termLabel(term: string): string {
+		return term
+			.replace(/^(?:trimester|tri)\s*(\d+)$/i, 'Term $1')
+			.replace(/^(?:trimester|tri)\b/i, 'Term')
+			.replace(/^T(\d+)$/i, 'Term $1');
+	}
+
 	let assignments = $state<Assignment[]>([]);
 	let attendance = $state<AttendanceRecord[]>([]);
 	let classDetail = $state<ClassDetail | null>(null);
@@ -283,7 +292,7 @@
 					<div class="grid gap-0 px-5 py-2.5 bg-stone-900 border-b border-stone-800 text-[10px] font-mono text-stone-500 uppercase tracking-wider" style="grid-template-columns: {colTemplate}">
 						<span>Category</span>
 						{#each allTerms as term}
-							<span class="text-right">{term}</span>
+							<span class="text-right">{termLabel(term)}</span>
 						{/each}
 					</div>
 					{#each classDetail.termMarks as mark, i}
@@ -322,7 +331,7 @@
 							<div class="flex flex-wrap gap-2">
 								{#each Object.entries(mark.terms) as [term, value]}
 									<div class="flex items-center gap-1.5 bg-stone-900/60 px-2.5 py-1.5 border border-stone-800/60">
-										<span class="text-[10px] font-mono text-stone-500 uppercase">{term}</span>
+										<span class="text-[10px] font-mono text-stone-500 uppercase">{termLabel(term)}</span>
 										<span class="text-xs font-mono font-600 text-stone-200">{value}</span>
 									</div>
 								{/each}
